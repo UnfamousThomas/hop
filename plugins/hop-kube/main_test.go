@@ -140,7 +140,7 @@ func TestImport(t *testing.T) {
 		t.Fatalf("targets = %v (billing-dev is covered)", resp.Targets)
 	}
 	first := resp.Targets[0]
-	if first["context"] != "billing-live" || first["env"] != "live" || first["cluster"] != "east-live" || first["ns"] != "billing-live" {
+	if first["context"] != "billing-live" || first["env"] != "live" || first["cluster"] != "east-live" || first["namespace"] != "billing-live" {
 		t.Errorf("first = %v", first)
 	}
 }

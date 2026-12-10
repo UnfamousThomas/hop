@@ -141,7 +141,7 @@ func (k *kubePlugin) Import(_ context.Context, req hopplugin.ImportRequest) (hop
 			entry["cluster"] = ctx.Cluster
 		}
 		if ctx.Namespace != "" {
-			entry["ns"] = ctx.Namespace
+			entry["namespace"] = ctx.Namespace
 		}
 		if envs := detect.envsIn(ctx.Name); len(envs) == 1 {
 			entry["env"] = envs[0]
