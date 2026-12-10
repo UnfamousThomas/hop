@@ -49,12 +49,14 @@ const maxRows = 12
 
 type styles struct {
 	prompt, query, cursor, name, detail, dim, danger, help lipgloss.Style
-	kinds                                                  map[string]lipgloss.Style
+	kind                                                   func(plugin string) lipgloss.Style
 }
+
+// kindColors gives each plugin a stable color; the built-in ones get fixed ones.
+var kindColors = map[string]string{"kube": "4", "ssh": "2", "exec": "3", "url": "5"}
 
 func newStyles(out io.Writer) styles {
 	r := lipgloss.NewRenderer(out)
-	kind := func(c string) lipgloss.Style { return r.NewStyle().Foreground(lipgloss.Color(c)).Width(5) }
 	return styles{
 		prompt: r.NewStyle().Foreground(lipgloss.Color("6")).Bold(true),
 		query:  r.NewStyle().Bold(true),
@@ -64,11 +66,16 @@ func newStyles(out io.Writer) styles {
 		dim:    r.NewStyle().Foreground(lipgloss.Color("8")),
 		danger: r.NewStyle().Foreground(lipgloss.Color("1")).Bold(true),
 		help:   r.NewStyle().Foreground(lipgloss.Color("8")).Italic(true),
-		kinds: map[string]lipgloss.Style{
-			config.TypeKube: kind("4"),
-			config.TypeSSH:  kind("2"),
-			config.TypeExec: kind("3"),
-			config.TypeURL:  kind("5"),
+		kind: func(plugin string) lipgloss.Style {
+			color, ok := kindColors[plugin]
+			if !ok {
+				sum := 0
+				for _, c := range plugin {
+					sum += int(c)
+				}
+				color = []string{"1", "2", "3", "4", "5", "6"}[sum%6]
+			}
+			return r.NewStyle().Foreground(lipgloss.Color(color))
 		},
 	}
 }
@@ -146,10 +153,11 @@ func (m model) View() string {
 		start = m.cursor - maxRows + 1
 	}
 	end := min(start+maxRows, len(m.results))
-	nameW, detailW := 0, 0
+	nameW, detailW, kindW := 0, 0, 0
 	for _, t := range m.results[start:end] {
 		nameW = max(nameW, lipgloss.Width(t.Name)+3) // room for the danger mark
 		detailW = max(detailW, lipgloss.Width(t.Detail()))
+		kindW = max(kindW, lipgloss.Width(t.Type))
 	}
 	for i := start; i < end; i++ {
 		t := m.results[i]
@@ -165,7 +173,7 @@ func (m model) View() string {
 		}
 		name := style.Render(label + strings.Repeat(" ", nameW-lipgloss.Width(label)))
 		detail := m.st.detail.Render(t.Detail() + strings.Repeat(" ", detailW-lipgloss.Width(t.Detail())))
-		kind := m.st.kinds[t.Type].Render(t.Type)
+		kind := m.st.kind(t.Type).Render(t.Type + strings.Repeat(" ", kindW-lipgloss.Width(t.Type)))
 		fmt.Fprintf(&b, "%s%s %s %s  %s\n", marker, kind, name, detail, m.st.dim.Render(tagSummary(t)))
 	}
 	switch {

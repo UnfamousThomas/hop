@@ -1,10 +1,8 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -12,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
+	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
 // Dir returns the configuration directory ($HOP_CONFIG_DIR or the user config dir).
@@ -27,7 +25,19 @@ func Dir() (string, error) {
 	return filepath.Join(base, "hop"), nil
 }
 
-// StateDir returns where hop keeps history and generated kubeconfig files.
+// PluginDir returns where installed plugins live ($HOP_PLUGIN_DIR or <config dir>/plugins).
+func PluginDir() (string, error) {
+	if d := os.Getenv("HOP_PLUGIN_DIR"); d != "" {
+		return d, nil
+	}
+	dir, err := Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "plugins"), nil
+}
+
+// StateDir returns where hop keeps history and plugin state files.
 func StateDir() (string, error) {
 	if d := os.Getenv("HOP_STATE_DIR"); d != "" {
 		return d, nil
@@ -54,20 +64,26 @@ var ErrNotFound = errors.New("no hop config found")
 
 var defaultEnvs = []string{"dev", "test", "stage", "live"}
 
+// Registry tells the config which plugins exist and what they accept.
+type Registry interface {
+	Info(name string) (hopplugin.Info, error)
+}
+
 // Config is the merged configuration with all targets expanded.
 type Config struct {
-	Dir      string
-	Aliases  map[string][]string
-	Envs     []string
-	Safety   Safety
-	Defaults Defaults
-	Targets  []Target
+	Dir     string
+	Aliases map[string][]string
+	Envs    []string
+	Safety  Safety
+	Targets []Target
+	// Plugins are the plugins used by at least one section, in first-use order.
+	Plugins []string
 
 	canon map[string]string
 }
 
 // Load reads <dir>/config.yaml and every <dir>/conf.d/*.yaml.
-func Load(dir string) (*Config, error) {
+func Load(dir string, reg Registry) (*Config, error) {
 	main := filepath.Join(dir, "config.yaml")
 	if _, err := os.Stat(main); err != nil {
 		if os.IsNotExist(err) {
@@ -83,58 +99,41 @@ func Load(dir string) (*Config, error) {
 	slices.Sort(extra)
 	files = append(files, extra...)
 
-	var parsed []File
+	docs := make([]Document, 0, len(files))
 	for _, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			return nil, err
 		}
-		pf, err := Parse(data)
+		doc, err := Parse(data)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
-		parsed = append(parsed, pf)
+		docs = append(docs, doc)
 	}
-	return build(dir, files, parsed)
+	return Build(dir, reg, files, docs)
 }
 
-// Parse decodes one YAML document strictly (unknown keys are errors).
-func Parse(data []byte) (File, error) {
-	var f File
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
-		return File{}, err
-	}
-	return f, nil
-}
-
-// FromFiles builds a Config from already parsed documents (used by tests).
-func FromFiles(files ...File) (*Config, error) {
-	names := make([]string, len(files))
-	for i := range names {
-		names[i] = fmt.Sprintf("file %d", i+1)
-	}
-	return build("", names, files)
-}
-
-func build(dir string, names []string, files []File) (*Config, error) {
+// Build merges parsed documents and expands their targets. names label the
+// documents in error messages.
+func Build(dir string, reg Registry, names []string, docs []Document) (*Config, error) {
 	c := &Config{Dir: dir, Aliases: map[string][]string{}}
-	for i, f := range files {
-		for k, v := range f.Aliases {
+	defaults := map[string]map[string]any{}
+	for _, d := range docs {
+		for k, v := range d.Aliases {
 			c.Aliases[k] = append(c.Aliases[k], v...)
 		}
-		if len(f.Envs) > 0 {
-			c.Envs = f.Envs
+		if len(d.Envs) > 0 {
+			c.Envs = d.Envs
 		}
-		if len(f.Safety.Danger) > 0 {
-			c.Safety.Danger = f.Safety.Danger
+		if len(d.Safety.Danger) > 0 {
+			c.Safety.Danger = d.Safety.Danger
 		}
-		if f.Safety.Confirm != nil {
-			c.Safety.Confirm = f.Safety.Confirm
+		if d.Safety.Confirm != nil {
+			c.Safety.Confirm = d.Safety.Confirm
 		}
-		if i == 0 {
-			c.Defaults = f.Defaults
+		for name, s := range d.Sections {
+			defaults[name] = deepMerge(defaults[name], s.Defaults)
 		}
 	}
 	if len(c.Envs) == 0 {
@@ -149,20 +148,31 @@ func build(dir string, names []string, files []File) (*Config, error) {
 	}
 	c.canon = canon
 
+	infos := map[string]hopplugin.Info{}
 	seen := map[string]string{}
-	for i, f := range files {
-		for j, spec := range f.Targets {
-			src := fmt.Sprintf("%s, targets[%d]", names[i], j)
-			ts, err := spec.Expand(c.Defaults, src)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", src, err)
-			}
-			for _, t := range ts {
-				if prev, dup := seen[t.Name]; dup {
-					return nil, fmt.Errorf("duplicate target name %q (%s and %s)", t.Name, prev, src)
+	for i, d := range docs {
+		for _, name := range d.Order {
+			info, ok := infos[name]
+			if !ok {
+				if info, err = reg.Info(name); err != nil {
+					return nil, fmt.Errorf("%s: section %q: %w", names[i], name, err)
 				}
-				seen[t.Name] = src
-				c.Targets = append(c.Targets, t)
+				infos[name] = info
+				c.Plugins = append(c.Plugins, name)
+			}
+			for j, entry := range d.Sections[name].Targets {
+				src := fmt.Sprintf("%s, %s.targets[%d]", names[i], name, j)
+				ts, err := expandEntry(entry, defaults[name], info, src)
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", src, err)
+				}
+				for _, t := range ts {
+					if prev, dup := seen[t.Name]; dup {
+						return nil, fmt.Errorf("duplicate target name %q (%s and %s)", t.Name, prev, src)
+					}
+					seen[t.Name] = src
+					c.Targets = append(c.Targets, t)
+				}
 			}
 		}
 	}
@@ -198,6 +208,9 @@ func (c *Config) Canon(w string) string {
 	return w
 }
 
+// AliasMap returns every alias with its canonical word.
+func (c *Config) AliasMap() map[string]string { return maps.Clone(c.canon) }
+
 // ConfirmDanger reports whether dangerous targets need confirmation.
 func (c *Config) ConfirmDanger() bool {
 	return c.Safety.Confirm == nil || *c.Safety.Confirm
@@ -208,13 +221,17 @@ func (c *Config) IsDanger(t Target) bool {
 	if t.Danger != nil {
 		return *t.Danger
 	}
+	return c.dangerTags(t.Tags)
+}
+
+func (c *Config) dangerTags(tags map[string]string) bool {
 	for _, sel := range c.Safety.Danger {
 		if len(sel) == 0 {
 			continue
 		}
 		all := true
 		for tag, want := range sel {
-			have := c.Canon(t.Tags[tag])
+			have := c.Canon(tags[tag])
 			hit := false
 			for _, w := range want {
 				if c.Canon(w) == have && have != "" {
@@ -232,6 +249,15 @@ func (c *Config) IsDanger(t Target) bool {
 		}
 	}
 	return false
+}
+
+// DangerEnv says, for each known environment, whether it is dangerous.
+func (c *Config) DangerEnv() map[string]bool {
+	out := make(map[string]bool, len(c.Envs))
+	for _, e := range c.Envs {
+		out[e] = c.dangerTags(map[string]string{"env": e})
+	}
+	return out
 }
 
 // Find returns the target with exactly this name.

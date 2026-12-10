@@ -1,4 +1,4 @@
-// Package match resolves free-form words ("nm adr live") to targets.
+// Package match resolves free-form words ("api east live") to targets.
 package match
 
 import (

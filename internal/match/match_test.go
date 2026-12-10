@@ -9,28 +9,28 @@ import (
 
 func targets() []config.Target {
 	kube := func(name, site, app, env string) config.Target {
-		return config.Target{Name: name, Type: config.TypeKube, Tags: map[string]string{"site": site, "app": app, "env": env}}
+		return config.Target{Name: name, Type: "kube", Tags: map[string]string{"site": site, "app": app, "env": env}}
 	}
 	ssh := func(name, role, n, env string, words ...string) config.Target {
-		return config.Target{Name: name, Type: config.TypeSSH, Words: words,
-			Tags: map[string]string{"app": "som", "role": role, "n": n, "env": env}}
+		return config.Target{Name: name, Type: "ssh", Words: words,
+			Tags: map[string]string{"app": "example", "role": role, "n": n, "env": env}}
 	}
 	return []config.Target{
-		kube("adr-numbermanagement-live", "adr", "numbermanagement", "live"),
-		kube("adr-numbermanagement-dev", "adr", "numbermanagement", "dev"),
-		kube("mus-numbermanagement-live", "mus", "numbermanagement", "live"),
-		kube("adr-ressapi-live", "adr", "ressapi", "live"),
-		ssh("som-redis-dev-1", "redis", "1", "dev", "cabernet1"),
-		ssh("som-redis-dev-2", "redis", "2", "dev", "sauvignon2"),
-		ssh("som-db-live-1", "database", "1", "live", "barolo1"),
+		kube("east-example-api-live", "east", "example-api", "live"),
+		kube("east-example-api-dev", "east", "example-api", "dev"),
+		kube("west-example-api-live", "west", "example-api", "live"),
+		kube("east-example-web-live", "east", "example-web", "live"),
+		ssh("example-redis-dev-1", "redis", "1", "dev", "cabernet1"),
+		ssh("example-redis-dev-2", "redis", "2", "dev", "sauvignon2"),
+		ssh("example-db-live-1", "database", "1", "live", "barolo1"),
 	}
 }
 
 func matcher() *Matcher {
 	aliases := map[string][]string{
-		"numbermanagement": {"nm"},
-		"live":             {"l", "prod"},
-		"database":         {"db"},
+		"example-api": {"api"},
+		"live":        {"l", "prod"},
+		"database":    {"db"},
 	}
 	canon := map[string]string{}
 	for k, vs := range aliases {
@@ -61,13 +61,13 @@ func TestFilter(t *testing.T) {
 		words []string
 		want  []string
 	}{
-		{"alias and any order", []string{"live", "nm", "adr"}, []string{"adr-numbermanagement-live"}},
-		{"separators in one word", []string{"adr-numbermanagement-live"}, []string{"adr-numbermanagement-live"}},
-		{"irregular host name", []string{"cabernet1"}, []string{"som-redis-dev-1"}},
-		{"host name by prefix", []string{"sauv"}, []string{"som-redis-dev-2"}},
-		{"type narrows", []string{"ssh", "live"}, []string{"som-db-live-1"}},
-		{"role alias and number", []string{"db", "1", "prod"}, []string{"som-db-live-1"}},
-		{"no match", []string{"nm", "ressapi"}, nil},
+		{"alias and any order", []string{"live", "api", "east"}, []string{"east-example-api-live"}},
+		{"separators in one word", []string{"east-example-api-live"}, []string{"east-example-api-live"}},
+		{"irregular host name", []string{"cabernet1"}, []string{"example-redis-dev-1"}},
+		{"host name by prefix", []string{"sauv"}, []string{"example-redis-dev-2"}},
+		{"type narrows", []string{"ssh", "live"}, []string{"example-db-live-1"}},
+		{"role alias and number", []string{"db", "1", "prod"}, []string{"example-db-live-1"}},
+		{"no match", []string{"api", "example-web"}, nil},
 		{"single letter needs exact", []string{"d"}, nil},
 	}
 	for _, tc := range tests {
@@ -93,25 +93,25 @@ func TestNameWordsOutrankTags(t *testing.T) {
 
 func TestRecencyBreaksTies(t *testing.T) {
 	rank := func(name string) int {
-		if name == "som-redis-dev-2" {
+		if name == "example-redis-dev-2" {
 			return 5
 		}
 		return 0
 	}
 	got := names(matcher().Filter(targets(), []string{"redis", "dev"}, rank))
-	if want := []string{"som-redis-dev-2", "som-redis-dev-1"}; !slices.Equal(got, want) {
+	if want := []string{"example-redis-dev-2", "example-redis-dev-1"}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
 
 func TestSuggest(t *testing.T) {
-	got := matcher().Suggest(targets(), []string{"nm", "adr"})
+	got := matcher().Suggest(targets(), []string{"api", "east"})
 	for _, want := range []string{"live", "dev", "kube"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("Suggest missing %q in %v", want, got)
 		}
 	}
-	for _, bad := range []string{"numbermanagement", "adr", "ssh", "redis"} {
+	for _, bad := range []string{"example-api", "east", "ssh", "redis"} {
 		if slices.Contains(got, bad) {
 			t.Errorf("Suggest must not offer %q in %v", bad, got)
 		}

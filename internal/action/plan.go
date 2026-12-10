@@ -1,18 +1,19 @@
-// Package action turns a target into something to do: a command to run, a
-// script for the calling shell to source, or a URL to open.
+// Package action turns a plugin's Plan into something hop can do: it checks the
+// plan, renders shell changes, writes files, and runs commands.
 package action
 
 import (
+	"context"
 	"fmt"
 	"maps"
-	"os"
+	"net/url"
 	"path/filepath"
-	"runtime"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/UnfamousThomas/hop/hopplugin"
 	"github.com/UnfamousThomas/hop/internal/config"
-	"github.com/UnfamousThomas/hop/internal/kubecfg"
 	"github.com/UnfamousThomas/hop/internal/shell"
 )
 
@@ -28,155 +29,166 @@ const (
 	KindOpen
 )
 
-// Plan is a fully resolved action. Building one has no side effects.
+// Plan is a checked plan ready to run. Preparing one has no side effects.
 type Plan struct {
 	Kind    Kind
 	Argv    []string
 	Env     []string // extra KEY=VALUE entries for KindExec
 	Dir     string
-	Eval    string
+	Eval    string // shell script for KindEval
 	URL     string
-	Files   map[string]string // files to write before acting (path -> content)
+	Files   map[string]string // files to write before acting (absolute path -> content)
 	Summary string            // one line for the user
+	Plugin  string
 }
 
-// Env is everything Build needs from the outside world.
-type Env struct {
-	Shell    string
+// Request describes what to do with a target.
+type Request struct {
+	Target config.Target
+	Action string
+	Args   []string
+	Danger bool
+	// Shell is the calling shell (bash, zsh or pwsh).
+	Shell string
+	// StateDir is hop's state directory; each plugin gets a subdirectory.
 	StateDir string
 	Getenv   func(string) string
-	// LoadKube reads kubeconfig files; defaults to kubecfg.Load.
-	LoadKube func(paths ...string) (*kubecfg.Config, error)
 }
 
-func (e Env) getenv(k string) string {
-	if e.Getenv == nil {
-		return os.Getenv(k)
-	}
-	return e.Getenv(k)
+var envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// coreEnv are variables only hop itself may set in the calling shell.
+var coreEnv = map[string]bool{
+	"HOP_TARGET": true, "HOP_DANGER": true, "HOP_SHELL": true, "HOP_EVAL_FILE": true,
+	"HOP_CONFIG_DIR": true, "HOP_STATE_DIR": true, "HOP_PLUGIN_DIR": true,
+	"PATH": true, "LD_PRELOAD": true, "LD_LIBRARY_PATH": true, "DYLD_INSERT_LIBRARIES": true,
+	"HOME": true, "SHELL": true, "IFS": true, "PROMPT_COMMAND": true, "BASH_ENV": true, "ENV": true,
 }
 
-// Build resolves target t. danger marks it for the shell prompt.
-func Build(t config.Target, danger bool, e Env) (Plan, error) {
-	switch t.Type {
-	case config.TypeKube:
-		return kubePlan(t, danger, e)
-	case config.TypeSSH:
-		return sshPlan(t)
-	case config.TypeExec:
-		return execPlan(t)
-	case config.TypeURL:
-		return Plan{Kind: KindOpen, URL: t.URL, Summary: "open " + t.URL}, nil
-	}
-	return Plan{}, fmt.Errorf("target %q has unknown type %q", t.Name, t.Type)
+// PluginStateDir is the directory a plugin may write files in.
+func PluginStateDir(stateDir, plugin string) string {
+	return filepath.Join(stateDir, plugin)
 }
 
-func kubePlan(t config.Target, danger bool, e Env) (Plan, error) {
-	load := e.LoadKube
-	if load == nil {
-		load = kubecfg.Load
+// DefaultAction returns the action used when none is requested.
+func DefaultAction(info hopplugin.Info) string {
+	for _, a := range info.Actions {
+		if a.Default {
+			return a.Name
+		}
 	}
-	orig := e.getenv("HOP_ORIG_KUBECONFIG")
-	if orig == "" {
-		orig = e.getenv("KUBECONFIG")
+	if len(info.Actions) > 0 {
+		return info.Actions[0].Name
 	}
-	paths := kubecfg.Paths(orig)
-	kc, err := load(paths...)
+	return ""
+}
+
+// Prepare asks the plugin what to do for req and checks the answer. A plugin
+// can only describe an action: it cannot change the environment of the shell
+// beyond plain variables, write outside its state directory, or hide what it runs.
+func Prepare(ctx context.Context, p hopplugin.Plugin, req Request) (Plan, error) {
+	info := p.Info()
+	action := req.Action
+	if action == "" {
+		action = DefaultAction(info)
+	} else if len(info.Actions) > 0 && !slices.ContainsFunc(info.Actions, func(a hopplugin.ActionInfo) bool { return a.Name == action }) {
+		names := make([]string, 0, len(info.Actions))
+		for _, a := range info.Actions {
+			names = append(names, a.Name)
+		}
+		return Plan{}, fmt.Errorf("the %s plugin has no action %q (actions: %s)", info.Name, action, strings.Join(names, ", "))
+	}
+
+	state := PluginStateDir(req.StateDir, info.Name)
+	env := map[string]string{}
+	if req.Getenv != nil {
+		for _, k := range info.Env {
+			if v := req.Getenv(k); v != "" {
+				env[k] = v
+			}
+		}
+	}
+	raw, err := p.Plan(ctx, hopplugin.PlanRequest{
+		Target: req.Target.ToPlugin(), Action: action, Args: req.Args,
+		Danger: req.Danger, Shell: req.Shell, StateDir: state, Env: env,
+	})
 	if err != nil {
 		return Plan{}, err
 	}
-	ctx, ok := kc.Context(t.Kube.Context)
-	if !ok {
-		return Plan{}, fmt.Errorf("kube context %q (target %q) is not in kubeconfig %s",
-			t.Kube.Context, t.Name, strings.Join(paths, string(os.PathListSeparator)))
-	}
-	overlayPath := filepath.Join(e.StateDir, "kube", safeFileName(t.Name)+".yaml")
-	origList := strings.Join(paths, string(os.PathListSeparator))
-
-	set := map[string]string{
-		"KUBECONFIG":          overlayPath + string(os.PathListSeparator) + origList,
-		"HOP_ORIG_KUBECONFIG": origList,
-		"HOP_TARGET":          t.Name,
-	}
-	var unset []string
-	if danger {
-		set["HOP_DANGER"] = "1"
-	} else {
-		unset = append(unset, "HOP_DANGER")
-	}
-	ns := ctx.Namespace
-	if t.Kube.Namespace != "" {
-		ns = t.Kube.Namespace
-	}
-	return Plan{
-		Kind:    KindEval,
-		Eval:    shell.Exports(e.Shell, set, unset),
-		Files:   map[string]string{overlayPath: kubecfg.Overlay(ctx.Name, &ctx, t.Kube.Namespace)},
-		Summary: fmt.Sprintf("kube context %s (cluster %s, namespace %s)", ctx.Name, ctx.Cluster, orDash(ns)),
-	}, nil
+	return check(raw, info.Name, state, req)
 }
 
-func orDash(s string) string {
-	if s == "" {
-		return "-"
+func check(raw hopplugin.Plan, plugin, state string, req Request) (Plan, error) {
+	out := Plan{Summary: raw.Summary, Plugin: plugin, Dir: raw.Dir}
+	if out.Summary == "" {
+		out.Summary = plugin + " " + req.Target.Name
 	}
-	return s
-}
-
-func sshPlan(t config.Target) (Plan, error) {
-	s := t.SSH
-	argv := []string{"ssh"}
-	switch s.Jump {
-	case "":
-	case "none":
-		argv = append(argv, "-o", "ProxyJump=none")
-	default:
-		argv = append(argv, "-J", s.Jump)
-	}
-	if s.IdentityFile != "" {
-		argv = append(argv, "-i", expandHome(s.IdentityFile))
-	}
-	if s.Port != "" {
-		argv = append(argv, "-p", s.Port)
-	}
-	for _, k := range slices.Sorted(maps.Keys(s.Options)) {
-		argv = append(argv, "-o", k+"="+s.Options[k])
-	}
-	for _, f := range s.Forwards {
-		argv = append(argv, "-L", f)
-	}
-	if s.Tunnel {
-		argv = append(argv, "-N")
-		if len(s.Forwards) > 0 {
-			argv = append(argv, "-o", "ExitOnForwardFailure=yes")
+	for path, content := range raw.Files {
+		clean := filepath.Clean(path)
+		rel, err := filepath.Rel(state, clean)
+		if !filepath.IsAbs(clean) || err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return Plan{}, fmt.Errorf("plugin %s wants to write %q, outside its state directory %s", plugin, path, state)
 		}
+		if out.Files == nil {
+			out.Files = map[string]string{}
+		}
+		out.Files[clean] = content
 	}
-	dest := s.Host
-	if s.User != "" {
-		dest = s.User + "@" + s.Host
-	}
-	argv = append(argv, dest)
-	if s.Command != "" && !s.Tunnel {
-		argv = append(argv, "-t", s.Command)
-	}
-	return Plan{Kind: KindExec, Argv: argv, Summary: "ssh " + dest}, nil
-}
 
-func execPlan(t config.Target) (Plan, error) {
-	x := t.Exec
-	argv := slices.Clone(x.Command)
-	if len(argv) == 0 {
-		if runtime.GOOS == "windows" {
-			argv = []string{"cmd", "/C", x.Shell}
+	switch raw.Kind {
+	case hopplugin.KindExec:
+		if len(raw.Argv) == 0 || raw.Argv[0] == "" {
+			return Plan{}, fmt.Errorf("plugin %s returned an exec plan without a command", plugin)
+		}
+		out.Kind, out.Argv = KindExec, slices.Clone(raw.Argv)
+		for _, k := range slices.Sorted(maps.Keys(raw.Env)) {
+			if !envNameRe.MatchString(k) {
+				return Plan{}, fmt.Errorf("plugin %s returned an invalid environment variable name %q", plugin, k)
+			}
+			out.Env = append(out.Env, k+"="+raw.Env[k])
+		}
+	case hopplugin.KindOpen:
+		u, err := url.Parse(raw.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return Plan{}, fmt.Errorf("plugin %s asked to open %q; only http(s) URLs are allowed", plugin, raw.URL)
+		}
+		out.Kind, out.URL = KindOpen, raw.URL
+	case hopplugin.KindEnv:
+		set := map[string]string{}
+		for k, v := range raw.SetEnv {
+			if err := checkEnvName(plugin, k); err != nil {
+				return Plan{}, err
+			}
+			set[k] = v
+		}
+		unset := slices.Clone(raw.UnsetEnv)
+		for _, k := range unset {
+			if err := checkEnvName(plugin, k); err != nil {
+				return Plan{}, err
+			}
+		}
+		// hop itself marks the active target, for prompts and `hop -`.
+		set["HOP_TARGET"] = req.Target.Name
+		if req.Danger {
+			set["HOP_DANGER"] = "1"
 		} else {
-			argv = []string{"sh", "-c", x.Shell}
+			unset = append(unset, "HOP_DANGER")
 		}
+		out.Kind, out.Eval = KindEval, shell.Exports(req.Shell, set, unset)
+	default:
+		return Plan{}, fmt.Errorf("plugin %s returned an unknown plan kind %q", plugin, raw.Kind)
 	}
-	var env []string
-	for _, k := range slices.Sorted(maps.Keys(x.Env)) {
-		env = append(env, k+"="+x.Env[k])
+	return out, nil
+}
+
+func checkEnvName(plugin, name string) error {
+	if !envNameRe.MatchString(name) {
+		return fmt.Errorf("plugin %s returned an invalid environment variable name %q", plugin, name)
 	}
-	return Plan{Kind: KindExec, Argv: argv, Env: env, Dir: x.Dir, Summary: "run " + Display(argv)}, nil
+	if coreEnv[name] {
+		return fmt.Errorf("plugin %s may not set %s in your shell", plugin, name)
+	}
+	return nil
 }
 
 // Display renders argv as a copy-pasteable command line.
@@ -189,23 +201,4 @@ func Display(argv []string) string {
 		parts[i] = a
 	}
 	return strings.Join(parts, " ")
-}
-
-func expandHome(p string) string {
-	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, p[1:])
-		}
-	}
-	return p
-}
-
-func safeFileName(s string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
-			return r
-		}
-		return '_'
-	}, s)
 }

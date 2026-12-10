@@ -12,9 +12,11 @@ import (
 	"golang.org/x/term"
 
 	"github.com/UnfamousThomas/hop/internal/action"
+	"github.com/UnfamousThomas/hop/internal/builtin"
 	"github.com/UnfamousThomas/hop/internal/config"
 	"github.com/UnfamousThomas/hop/internal/history"
 	"github.com/UnfamousThomas/hop/internal/picker"
+	"github.com/UnfamousThomas/hop/internal/plugin"
 )
 
 // Streams are the process streams; tests substitute buffers.
@@ -44,6 +46,8 @@ type app struct {
 	getenv  func(string) string
 	errSt   styles // styles for stderr
 	outSt   styles // styles for stdout
+
+	reg *plugin.Registry
 }
 
 func isTTY(v any) bool {
@@ -53,12 +57,29 @@ func isTTY(v any) bool {
 
 func (a *app) interactive() bool { return isTTY(a.streams.In) && isTTY(a.streams.Err) }
 
+// plugins returns the plugin registry (built-in plugins plus installed ones).
+func (a *app) plugins() (*plugin.Registry, error) {
+	if a.reg != nil {
+		return a.reg, nil
+	}
+	dir, err := config.PluginDir()
+	if err != nil {
+		return nil, err
+	}
+	a.reg = plugin.NewRegistry(dir, builtin.All()...)
+	return a.reg, nil
+}
+
 func (a *app) load() (*config.Config, *history.Store, error) {
 	dir, err := config.Dir()
 	if err != nil {
 		return nil, nil, err
 	}
-	cfg, err := config.Load(dir)
+	reg, err := a.plugins()
+	if err != nil {
+		return nil, nil, err
+	}
+	cfg, err := config.Load(dir, reg)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -75,14 +96,6 @@ func (a *app) openHistory() (*history.Store, error) {
 		return nil, err
 	}
 	return history.Open(dir)
-}
-
-func (a *app) actionEnv(shellName string) (action.Env, error) {
-	state, err := config.StateDir()
-	if err != nil {
-		return action.Env{}, err
-	}
-	return action.Env{Shell: shellName, StateDir: state, Getenv: a.getenv}, nil
 }
 
 // Execute runs hop and returns the process exit code.

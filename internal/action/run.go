@@ -59,8 +59,8 @@ func Run(ctx context.Context, p Plan, streams IO) error {
 
 func openURL(ctx context.Context, raw string, streams IO) error {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" {
-		return fmt.Errorf("refusing to open %q: not an absolute URL", raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return fmt.Errorf("refusing to open %q: not an http(s) URL", raw)
 	}
 	var argv []string
 	switch {

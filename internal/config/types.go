@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
 // StringList accepts either a YAML scalar or a sequence of scalars.
@@ -29,35 +31,6 @@ func (s *StringList) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// Vars is a string map whose values may be written as any YAML scalar
-// (so `n: 1` and `port: 22` do not need quotes).
-type Vars map[string]string
-
-func (v *Vars) UnmarshalYAML(n *yaml.Node) error {
-	if n.Kind != yaml.MappingNode {
-		return fmt.Errorf("line %d: expected a mapping", n.Line)
-	}
-	out := make(Vars, len(n.Content)/2)
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		val := n.Content[i+1]
-		if val.Kind != yaml.ScalarNode {
-			return fmt.Errorf("line %d: value of %q must be a scalar", val.Line, n.Content[i].Value)
-		}
-		out[n.Content[i].Value] = val.Value
-	}
-	*v = out
-	return nil
-}
-
-// File is one YAML document (config.yaml or a conf.d file).
-type File struct {
-	Aliases  map[string]StringList `yaml:"aliases"`
-	Envs     StringList            `yaml:"envs"`
-	Safety   Safety                `yaml:"safety"`
-	Defaults Defaults              `yaml:"defaults"`
-	Targets  []Spec                `yaml:"targets"`
-}
-
 // Safety controls which targets are treated as dangerous (for example live).
 type Safety struct {
 	// Danger lists tag selectors; a target matching any of them is dangerous.
@@ -66,74 +39,51 @@ type Safety struct {
 	Confirm *bool `yaml:"confirm"`
 }
 
-// Defaults are merged into every target of that type.
-type Defaults struct {
-	SSH SSHSpec `yaml:"ssh"`
+// Section is the part of the config that belongs to one plugin:
+//
+//	ssh:
+//	  defaults: {user: alice}
+//	  targets: [...]
+type Section struct {
+	Defaults map[string]any
+	Targets  []map[string]any
 }
 
-// Spec is one entry under `targets:`. Without matrix and rows it describes a
-// single target; otherwise it is a template expanded to many.
-type Spec struct {
-	Name    string                `yaml:"name,omitempty"`
-	Type    string                `yaml:"type,omitempty"`
-	Tags    Vars                  `yaml:"tags,omitempty"`
-	Words   StringList            `yaml:"words,omitempty"`
-	Danger  *bool                 `yaml:"danger,omitempty"`
-	Matrix  map[string]StringList `yaml:"matrix,omitempty"`
-	Rows    []Vars                `yaml:"rows,omitempty"`
-	Exclude []Vars                `yaml:"exclude,omitempty"`
-
-	Kube *KubeSpec `yaml:"kube,omitempty"`
-	SSH  *SSHSpec  `yaml:"ssh,omitempty"`
-	Exec *ExecSpec `yaml:"exec,omitempty"`
-	URL  string    `yaml:"url,omitempty"`
+// Document is one parsed YAML file.
+type Document struct {
+	Aliases  map[string]StringList
+	Envs     StringList
+	Safety   Safety
+	Sections map[string]Section
+	// Order lists the section names in file order.
+	Order []string
 }
-
-// KubeSpec points at a context of the base kubeconfig.
-type KubeSpec struct {
-	Context   string `yaml:"context"`
-	Namespace string `yaml:"namespace,omitempty"`
-}
-
-// SSHSpec describes an ssh connection. hop builds the ssh arguments itself.
-type SSHSpec struct {
-	Host         string     `yaml:"host"`
-	User         string     `yaml:"user"`
-	Port         string     `yaml:"port"`
-	Jump         string     `yaml:"jump"` // "none" disables a jump host
-	IdentityFile string     `yaml:"identity_file"`
-	Options      Vars       `yaml:"options"`
-	Forwards     StringList `yaml:"forwards"` // -L specs
-	Command      string     `yaml:"command"`
-	Tunnel       bool       `yaml:"tunnel"` // -N: only forward, no shell
-}
-
-// ExecSpec runs a local command.
-type ExecSpec struct {
-	Command StringList `yaml:"command"` // argv
-	Shell   string     `yaml:"shell"`   // alternative: a shell command line
-	Env     Vars       `yaml:"env"`
-	Dir     string     `yaml:"dir"`
-}
-
-// Target types.
-const (
-	TypeKube = "kube"
-	TypeSSH  = "ssh"
-	TypeExec = "exec"
-	TypeURL  = "url"
-)
 
 // Target is one resolved, concrete thing hop can act on.
 type Target struct {
-	Name   string
+	Name string
+	// Type is the name of the plugin that handles the target.
 	Type   string
 	Tags   map[string]string
 	Words  []string
 	Danger *bool
-	Kube   *KubeSpec
-	SSH    *SSHSpec
-	Exec   *ExecSpec
-	URL    string
+	// Fields are the plugin's own settings (host, context, ...).
+	Fields map[string]any
 	Source string
+
+	detail string
+}
+
+// Detail is where the target actually goes (a host, a context, a URL), or ""
+// when that is just the name.
+func (t Target) Detail() string {
+	if t.detail == t.Name {
+		return ""
+	}
+	return t.detail
+}
+
+// ToPlugin converts the target to the form plugins receive.
+func (t Target) ToPlugin() hopplugin.Target {
+	return hopplugin.Target{Name: t.Name, Tags: t.Tags, Words: t.Words, Fields: t.Fields}
 }

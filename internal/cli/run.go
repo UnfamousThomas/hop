@@ -21,18 +21,26 @@ var errAmbiguous = errors.New("ambiguous")
 
 type runOpts struct {
 	typ    string
+	action string
+	args   []string // everything after --
 	pick   bool
 	first  bool
 	dryRun bool
 	yes    bool
 }
 
-func validType(typ string) error {
-	switch typ {
-	case "", config.TypeKube, config.TypeSSH, config.TypeExec, config.TypeURL:
+func (a *app) validType(typ string) error {
+	if typ == "" {
 		return nil
 	}
-	return fmt.Errorf("unknown --type %q (want kube, ssh, exec or url)", typ)
+	reg, err := a.plugins()
+	if err != nil {
+		return err
+	}
+	if _, err := reg.Info(typ); err != nil {
+		return fmt.Errorf("--type: %w", err)
+	}
+	return nil
 }
 
 func filterType(targets []config.Target, typ string) []config.Target {
@@ -44,7 +52,7 @@ func filterType(targets []config.Target, typ string) []config.Target {
 
 // run resolves the words to one target and acts on it.
 func (a *app) run(ctx context.Context, words []string, o runOpts) error {
-	if err := validType(o.typ); err != nil {
+	if err := a.validType(o.typ); err != nil {
 		return err
 	}
 	cfg, hist, err := a.load()
@@ -131,11 +139,22 @@ func describeMatches(res []match.Result) string {
 
 func (a *app) act(ctx context.Context, cfg *config.Config, hist *history.Store, t config.Target, o runOpts) error {
 	danger := cfg.IsDanger(t)
-	env, err := a.actionEnv(shell.Detect())
+	reg, err := a.plugins()
 	if err != nil {
 		return err
 	}
-	plan, err := action.Build(t, danger, env)
+	p, err := reg.Get(t.Type)
+	if err != nil {
+		return err
+	}
+	state, err := config.StateDir()
+	if err != nil {
+		return err
+	}
+	plan, err := action.Prepare(ctx, p, action.Request{
+		Target: t, Action: o.action, Args: o.args, Danger: danger,
+		Shell: shell.Detect(), StateDir: state, Getenv: a.getenv,
+	})
 	if err != nil {
 		return err
 	}
@@ -155,7 +174,11 @@ func (a *app) act(ctx context.Context, cfg *config.Config, hist *history.Store, 
 	if danger {
 		label = a.errSt.danger.Render(t.Name + " [dangerous]")
 	}
-	fmt.Fprintf(a.streams.Err, "%s %s\n", label, a.errSt.dim.Render("→ "+plan.Summary))
+	via := t.Type
+	if !reg.IsBuiltin(t.Type) {
+		via += " (external plugin)"
+	}
+	fmt.Fprintf(a.streams.Err, "%s %s %s\n", label, a.errSt.dim.Render("-> "+plan.Summary), a.errSt.dim.Render("["+via+"]"))
 
 	if err := action.Run(ctx, plan, action.IO{In: a.streams.In, Out: a.streams.Out, Err: a.streams.Err}); err != nil {
 		return err
@@ -227,9 +250,10 @@ func (a *app) emitEval(script string) error {
 }
 
 func (a *app) goBack(ctx context.Context, cfg *config.Config, hist *history.Store, o runOpts) error {
+	// The target active in this shell (set by plugins that change the shell).
 	current := ""
-	if o.typ == "" || o.typ == config.TypeKube {
-		current = a.getenv("HOP_TARGET")
+	if active, ok := cfg.Find(a.getenv("HOP_TARGET")); ok && (o.typ == "" || active.Type == o.typ) {
+		current = active.Name
 	}
 	e, ok := hist.Previous(o.typ, current)
 	if !ok {

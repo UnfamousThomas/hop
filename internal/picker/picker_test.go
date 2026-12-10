@@ -12,9 +12,9 @@ import (
 
 func testModel() model {
 	all := []config.Target{
-		{Name: "alpha-live", Type: config.TypeKube, Tags: map[string]string{"env": "live"}},
-		{Name: "alpha-dev", Type: config.TypeKube, Tags: map[string]string{"env": "dev"}},
-		{Name: "beta-dev", Type: config.TypeSSH},
+		{Name: "alpha-live", Type: "kube", Tags: map[string]string{"env": "live"}},
+		{Name: "alpha-dev", Type: "kube", Tags: map[string]string{"env": "dev"}},
+		{Name: "beta-dev", Type: "ssh"},
 	}
 	return newModel(Options{
 		Out: io.Discard,
