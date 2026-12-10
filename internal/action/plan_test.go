@@ -1,6 +1,7 @@
 package action
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -72,10 +73,12 @@ contexts:
 
 func TestKubePlan(t *testing.T) {
 	state := t.TempDir()
+	sep := string(os.PathListSeparator)
+	orig := "/a" + sep + "/b"
 	env := Env{
 		Shell:    "bash",
 		StateDir: state,
-		Getenv:   func(k string) string { return map[string]string{"KUBECONFIG": "/a:/b"}[k] },
+		Getenv:   func(k string) string { return map[string]string{"KUBECONFIG": orig}[k] },
 		LoadKube: func(paths ...string) (*kubecfg.Config, error) {
 			if !slices.Equal(paths, []string{"/a", "/b"}) {
 				t.Errorf("paths = %v", paths)
@@ -92,9 +95,9 @@ func TestKubePlan(t *testing.T) {
 	overlay := filepath.Join(state, "kube", "billing-live.yaml")
 	for _, want := range []string{
 		"export HOP_DANGER='1'",
-		"export HOP_ORIG_KUBECONFIG='/a:/b'",
+		"export HOP_ORIG_KUBECONFIG='" + orig + "'",
 		"export HOP_TARGET='billing-live'",
-		"export KUBECONFIG='" + overlay + ":/a:/b'",
+		"export KUBECONFIG='" + overlay + sep + orig + "'",
 	} {
 		if !strings.Contains(p.Eval, want) {
 			t.Errorf("eval missing %q:\n%s", want, p.Eval)

@@ -3,6 +3,7 @@ package shell
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -24,7 +25,7 @@ func TestInstallIsIdempotentAndPreservesContent(t *testing.T) {
 	if !strings.HasPrefix(string(got), "export A=1\n\n"+markerStart) || !strings.Contains(string(got), `hop init bash`) {
 		t.Fatalf("content:\n%s", got)
 	}
-	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(path); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode changed to %v", fi.Mode().Perm())
 	}
 
@@ -84,7 +85,7 @@ func appendFile(path, s string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	_, err = f.WriteString(s)
 	return err
 }

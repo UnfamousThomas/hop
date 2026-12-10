@@ -144,7 +144,7 @@ func (c Checker) envMismatch(ctx kubecfg.Context) (Finding, bool) {
 			safe = true
 		}
 	}
-	if !(danger && safe) {
+	if !danger || !safe {
 		return Finding{}, false
 	}
 	var desc []string

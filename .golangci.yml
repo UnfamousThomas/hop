@@ -12,6 +12,12 @@ linters:
     - unparam
     - usestdlibvars
   settings:
+    errcheck:
+      # Failing to write to the terminal or a buffer is not actionable.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
     revive:
       rules:
         - name: exported

@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-func setup(t *testing.T, cfg string) {
+func setup(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(testConfig), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOP_CONFIG_DIR", dir)
@@ -27,7 +27,7 @@ func hop(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	return code, out.String(), errb.String()
 }
 
-const cfg = `
+const testConfig = `
 aliases:
   live: [l]
 targets:
@@ -42,7 +42,7 @@ targets:
 `
 
 func TestDryRunResolvesUniqueMatch(t *testing.T) {
-	setup(t, cfg)
+	setup(t)
 	code, out, errs := hop(t, "redis", "l", "-n")
 	if code != 0 {
 		t.Fatalf("code %d: %s", code, errs)
@@ -53,7 +53,7 @@ func TestDryRunResolvesUniqueMatch(t *testing.T) {
 }
 
 func TestAmbiguousWithoutTerminalExitsTwo(t *testing.T) {
-	setup(t, cfg)
+	setup(t)
 	code, _, errs := hop(t, "redis", "dev", "-n")
 	if code != 2 || !strings.Contains(errs, "redis-dev-1") || !strings.Contains(errs, "redis-dev-2") {
 		t.Errorf("code %d, stderr %q", code, errs)
@@ -64,14 +64,14 @@ func TestAmbiguousWithoutTerminalExitsTwo(t *testing.T) {
 }
 
 func TestNoMatch(t *testing.T) {
-	setup(t, cfg)
+	setup(t)
 	if code, _, errs := hop(t, "nothing", "here"); code != 1 || !strings.Contains(errs, "no target matches") {
 		t.Errorf("code %d, stderr %q", code, errs)
 	}
 }
 
 func TestListJSONAndType(t *testing.T) {
-	setup(t, cfg)
+	setup(t)
 	code, out, _ := hop(t, "list", "--json", "--type", "ssh", "live")
 	if code != 0 || !strings.Contains(out, `"redis-live-1"`) || strings.Contains(out, "docs") {
 		t.Errorf("code %d, out %s", code, out)
@@ -79,7 +79,7 @@ func TestListJSONAndType(t *testing.T) {
 }
 
 func TestDangerousNeedsConfirmation(t *testing.T) {
-	setup(t, cfg)
+	setup(t)
 	// Without a terminal, a dangerous target is refused unless --yes is given.
 	code, _, errs := hop(t, "redis", "live")
 	if code != 1 || !strings.Contains(errs, "dangerous") {
@@ -88,7 +88,7 @@ func TestDangerousNeedsConfirmation(t *testing.T) {
 }
 
 func TestInitScripts(t *testing.T) {
-	setup(t, cfg)
+	setup(t)
 	for _, sh := range []string{"bash", "zsh", "pwsh"} {
 		code, out, errs := hop(t, "init", sh)
 		if code != 0 || !strings.Contains(out, "HOP_EVAL_FILE") {

@@ -212,7 +212,7 @@ func (a *app) emitEval(script string) error {
 			return err
 		}
 		if _, err := f.WriteString(script); err != nil {
-			f.Close()
+			_ = f.Close()
 			return err
 		}
 		return f.Close()
