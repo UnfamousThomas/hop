@@ -291,7 +291,7 @@ func (a *app) pluginCommand() *cobra.Command {
 				}
 				fmt.Fprintf(a.streams.Out, "%-10s %-9s %-8s %s\n", info.Name, kind, info.Version, info.Description)
 				if len(caps) > 0 {
-					fmt.Fprintf(a.streams.Out, "%-10s %s\n", "", a.outSt.dim.Render("can: "+strings.Join(caps, ", ")))
+					fmt.Fprintf(a.streams.Out, "%-10s %s\n", "", a.outSt.dim.Render("supports: "+strings.Join(caps, ", ")))
 				}
 			}
 			return nil
