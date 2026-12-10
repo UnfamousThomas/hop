@@ -8,7 +8,6 @@ import (
 	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
-// reg describes the plugins the tests use, like the built-in ones.
 type reg map[string]hopplugin.Info
 
 func (r reg) Info(name string) (hopplugin.Info, error) {
@@ -131,7 +130,7 @@ ssh:
 	if _, leaked := tgt.Tags["host"]; leaked {
 		t.Errorf("host is a field, not a tag: %v", tgt.Tags)
 	}
-	// The host is searchable (a search field) and shown next to the name.
+
 	if !slices.Contains(tgt.Words, "cache") || !slices.Contains(tgt.Words, "cabernet1.example.com") {
 		t.Errorf("words = %v", tgt.Words)
 	}

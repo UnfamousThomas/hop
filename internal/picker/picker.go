@@ -1,4 +1,3 @@
-// Package picker is the interactive fuzzy target chooser.
 package picker
 
 import (
@@ -15,23 +14,19 @@ import (
 	"github.com/UnfamousThomas/hop/internal/config"
 )
 
-// ErrCancelled is returned when the user leaves the picker without choosing.
 var ErrCancelled = errors.New("cancelled")
 
-// Options configure Pick.
 type Options struct {
-	// Query is the initial filter text.
 	Query string
-	// Search returns the targets for a query, best first.
+
 	Search func(query string) []config.Target
-	// Danger reports whether a target should be highlighted as dangerous.
+
 	Danger func(config.Target) bool
-	// In and Out are the terminal streams (Out should be stderr).
+
 	In  io.Reader
 	Out io.Writer
 }
 
-// Pick shows the picker and returns the chosen target.
 func Pick(opts Options) (config.Target, error) {
 	m := newModel(opts)
 	final, err := tea.NewProgram(m, tea.WithInput(opts.In), tea.WithOutput(opts.Out)).Run()
@@ -52,7 +47,6 @@ type styles struct {
 	kind                                                   func(plugin string) lipgloss.Style
 }
 
-// kindColors gives each plugin a stable color; the built-in ones get fixed ones.
 var kindColors = map[string]string{"kube": "4", "ssh": "2", "exec": "3", "url": "5"}
 
 func newStyles(out io.Writer) styles {
@@ -155,7 +149,7 @@ func (m model) View() string {
 	end := min(start+maxRows, len(m.results))
 	nameW, detailW, kindW := 0, 0, 0
 	for _, t := range m.results[start:end] {
-		nameW = max(nameW, lipgloss.Width(t.Name)+3) // room for the danger mark
+		nameW = max(nameW, lipgloss.Width(t.Name)+3)
 		detailW = max(detailW, lipgloss.Width(t.Detail()))
 		kindW = max(kindW, lipgloss.Width(t.Type))
 	}

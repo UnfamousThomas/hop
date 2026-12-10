@@ -41,7 +41,6 @@ func addRunFlags(f *pflag.FlagSet, o *runOpts) {
 	f.BoolVarP(&o.yes, "yes", "y", false, "do not ask for confirmation on dangerous targets")
 }
 
-// runE resolves words before `--` to a target; arguments after `--` go to the action.
 func (a *app) runE(o *runOpts) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		words := args

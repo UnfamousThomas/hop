@@ -14,15 +14,10 @@ import (
 	"github.com/UnfamousThomas/hop/internal/kubecfg"
 )
 
-// Kube switches the kubectl context in the calling shell. It never edits the
-// kubeconfig: it writes a small overlay file that holds only `current-context`
-// and puts it first in KUBECONFIG; kubectl uses the first file that sets a value.
 type Kube struct {
-	// Load reads kubeconfig files; nil means kubecfg.Load.
 	Load func(paths ...string) (*kubecfg.Config, error)
 }
 
-// NewKube returns the kube plugin.
 func NewKube() *Kube { return &Kube{} }
 
 func (k *Kube) load(paths ...string) (*kubecfg.Config, error) {
@@ -32,7 +27,6 @@ func (k *Kube) load(paths ...string) (*kubecfg.Config, error) {
 	return kubecfg.Load(paths...)
 }
 
-// Info implements hopplugin.Plugin.
 func (*Kube) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "kube",
@@ -57,7 +51,6 @@ func (*Kube) Info() hopplugin.Info {
 	}
 }
 
-// Validate implements hopplugin.Plugin.
 func (*Kube) Validate(context.Context, hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
 	return hopplugin.ValidateResponse{}, nil
 }
@@ -66,7 +59,6 @@ func kubePaths(env map[string]string) []string {
 	return kubecfg.Paths(cmp.Or(env["HOP_ORIG_KUBECONFIG"], env["KUBECONFIG"]))
 }
 
-// Plan implements hopplugin.Plugin.
 func (k *Kube) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
 	f := hopplugin.Fields(req.Target.Fields)
 	name, ns := f.String("context"), f.String("namespace")
@@ -105,7 +97,6 @@ func (k *Kube) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Pla
 	}, nil
 }
 
-// Import implements hopplugin.Importer.
 func (k *Kube) Import(_ context.Context, req hopplugin.ImportRequest) (hopplugin.ImportResponse, error) {
 	var paths []string
 	if p := req.Args["kubeconfig"]; p != "" {
@@ -145,7 +136,6 @@ func (k *Kube) Import(_ context.Context, req hopplugin.ImportRequest) (hopplugin
 	return resp, nil
 }
 
-// Check implements hopplugin.Checker.
 func (k *Kube) Check(_ context.Context, req hopplugin.CheckRequest) (hopplugin.CheckResponse, error) {
 	kc, err := k.load(kubePaths(req.Env)...)
 	if err != nil {
@@ -193,9 +183,6 @@ func (c envChecker) canon(w string) string {
 	return w
 }
 
-// envsIn returns the canonical environments mentioned in the texts. A word
-// counts when it is an environment name or "<env>master" (as in cluster host
-// names such as "livemaster").
 func (c envChecker) envsIn(texts ...string) []string {
 	var found []string
 	for _, text := range texts {
@@ -220,9 +207,6 @@ func (c envChecker) dangerous(envs []string) bool {
 	return slices.ContainsFunc(envs, func(e string) bool { return c.danger[e] || c.danger[c.canon(e)] })
 }
 
-// mismatch flags contexts whose name, cluster, namespace and server disagree
-// on whether they are dangerous (a "-dev" name on a live cluster). A test
-// namespace on a dev cluster is fine.
 func (c envChecker) mismatch(kc *kubecfg.Config, ctx kubecfg.Context) (string, bool) {
 	server := kc.Clusters[ctx.Cluster].Server
 	parts := map[string][]string{

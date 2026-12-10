@@ -163,7 +163,22 @@ func (plug) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, 
 func main() { hopplugin.Serve(plug{}) }
 ```
 
-A plugin only **describes** what to do (`Plan`): run a command (`exec`), change environment variables of your shell (`env`), or open a URL (`open`). hop does the rest: it matches words, decides what is dangerous, asks for confirmation, records history and renders the shell changes. The `plugins/hop-docker` directory is a complete example with import, doctor checks and a command; `hop plugin new <name>` creates a skeleton. The protocol is documented in the `hopplugin` package.
+A plugin only **describes** what to do (`Plan`): run a command (`exec`), change environment variables of your shell (`env`), or open a URL (`open`). hop does the rest: it matches words, decides what is dangerous, asks for confirmation, records history and renders the shell changes. The `plugins/hop-docker` directory is a complete example with import, doctor checks and a command; `hop plugin new <name>` creates a skeleton.
+
+#### Protocol
+
+One process per request; a failing request exits non-zero and explains itself on stderr. The JSON types are the structs of the `hopplugin` package.
+
+| Call | Request on stdin | Response on stdout |
+| --- | --- | --- |
+| `hop-foo info` | none | `Info`: name, fields (and which are required), `name_field`, `detail` template, `search_fields`, `env` it wants, actions, commands, `import` and `check` support, `protocol: 1` |
+| `hop-foo validate` | `{targets: [...]}` | `{errors: [{target, message}]}` |
+| `hop-foo plan` | `{target, action, args, danger, shell, state_dir, env}` | `Plan`: `kind` (`exec`, `env` or `open`), `argv`/`env`/`dir`, `set_env`/`unset_env`, `url`, `files`, `summary` |
+| `hop-foo import` | `{args, existing, envs, aliases, env}` | `{targets: [config entries], notes}` |
+| `hop-foo check` | `{targets, envs, danger_env, aliases, env}` | `{findings: [{level, subject, message}]}` |
+| `hop-foo command <name> [args]` | the terminal is attached | none |
+
+hop caches the answer of `info` next to the binary until the binary changes.
 
 ### What plugins can and cannot do
 

@@ -12,19 +12,16 @@ import (
 	"runtime"
 )
 
-// ExitError reports a non-zero exit status of a command hop ran.
 type ExitError struct{ Code int }
 
 func (e *ExitError) Error() string { return fmt.Sprintf("command exited with status %d", e.Code) }
 
-// IO are the streams a command inherits.
 type IO struct {
 	In  io.Reader
 	Out io.Writer
 	Err io.Writer
 }
 
-// WriteFiles writes the files a plan needs (only when their content changed).
 func (p Plan) WriteFiles() error {
 	for path, content := range p.Files {
 		if old, err := os.ReadFile(path); err == nil && string(old) == content {
@@ -40,8 +37,6 @@ func (p Plan) WriteFiles() error {
 	return nil
 }
 
-// Run carries out the plan. For KindEval it only writes files; applying the
-// script is the caller's job.
 func Run(ctx context.Context, p Plan, streams IO) error {
 	if err := p.WriteFiles(); err != nil {
 		return fmt.Errorf("write files: %w", err)
@@ -82,7 +77,7 @@ func openURL(ctx context.Context, raw string, streams IO) error {
 	err = cmd.Run()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) && argv[0] == "explorer.exe" {
-		return nil // explorer.exe reports 1 even on success
+		return nil
 	}
 	return err
 }

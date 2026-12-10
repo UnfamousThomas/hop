@@ -1,4 +1,3 @@
-// Package match resolves free-form words ("api east live") to targets.
 package match
 
 import (
@@ -10,12 +9,10 @@ import (
 	"github.com/UnfamousThomas/hop/internal/config"
 )
 
-// Matcher scores targets against query words.
 type Matcher struct {
 	canon func(string) string
 }
 
-// New returns a Matcher that canonicalises words through canon (may be nil).
 func New(canon func(string) string) *Matcher {
 	if canon == nil {
 		canon = strings.ToLower
@@ -23,8 +20,6 @@ func New(canon func(string) string) *Matcher {
 	return &Matcher{canon: canon}
 }
 
-// Split lower-cases s and returns the whole string plus its alphanumeric
-// parts, and the letter/digit parts of those ("cabernet1" -> cabernet, 1).
 func Split(s string) []string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if s == "" {
@@ -56,7 +51,6 @@ func Split(s string) []string {
 	return out
 }
 
-// Words normalises raw query words: split on separators, canonicalise aliases.
 func (m *Matcher) Words(raw []string) []string {
 	var out []string
 	for _, w := range raw {
@@ -81,8 +75,6 @@ func (m *Matcher) Words(raw []string) []string {
 	return out
 }
 
-// token is a searchable canonical word; fromName marks words of the target's
-// own name, which count slightly more than words of its tags.
 type token struct {
 	text     string
 	fromName bool
@@ -111,7 +103,6 @@ func (m *Matcher) tokens(t config.Target) []token {
 	return out
 }
 
-// Result is a scored target.
 type Result struct {
 	Target config.Target
 	Score  int
@@ -137,8 +128,6 @@ func score(word string, tokens []token) int {
 	return best
 }
 
-// Filter returns targets matching all words, best first. recency may be nil;
-// when set, a higher value wins ties.
 func (m *Matcher) Filter(targets []config.Target, raw []string, recency func(name string) int) []Result {
 	words := m.Words(raw)
 	var out []Result
@@ -172,7 +161,6 @@ func (m *Matcher) Filter(targets []config.Target, raw []string, recency func(nam
 	return out
 }
 
-// Suggest returns tokens that still narrow the result set, for completion.
 func (m *Matcher) Suggest(targets []config.Target, used []string) []string {
 	matches := m.Filter(targets, used, nil)
 	usedSet := map[string]bool{}

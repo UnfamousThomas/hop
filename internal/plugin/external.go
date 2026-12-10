@@ -16,8 +16,6 @@ import (
 
 const callTimeout = 2 * time.Minute
 
-// baseEnv is what every plugin process gets; the rest of the environment is
-// withheld unless the plugin lists it in Info.Env.
 var baseEnv = []string{
 	"PATH", "HOME", "USER", "LOGNAME", "LANG", "TMPDIR", "TMP", "TEMP",
 	"USERPROFILE", "SYSTEMROOT", "APPDATA", "LOCALAPPDATA",
@@ -33,7 +31,6 @@ func pluginEnv(extra []string) []string {
 	return env
 }
 
-// External is a plugin program. Every call starts the program once.
 type External struct {
 	path string
 	info hopplugin.Info
@@ -46,7 +43,6 @@ var (
 	_ hopplugin.Commander = (*External)(nil)
 )
 
-// describe asks a plugin program for its Info and checks the protocol.
 func describe(path string) (hopplugin.Info, error) {
 	e := &External{path: path}
 	var info hopplugin.Info
@@ -63,38 +59,32 @@ func describe(path string) (hopplugin.Info, error) {
 	return info, nil
 }
 
-// Info implements hopplugin.Plugin.
 func (e *External) Info() hopplugin.Info { return e.info }
 
-// Validate implements hopplugin.Plugin.
 func (e *External) Validate(ctx context.Context, req hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
 	var resp hopplugin.ValidateResponse
 	err := e.call(ctx, []string{"validate"}, req, &resp)
 	return resp, err
 }
 
-// Plan implements hopplugin.Plugin.
 func (e *External) Plan(ctx context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
 	var resp hopplugin.Plan
 	err := e.call(ctx, []string{"plan"}, req, &resp)
 	return resp, err
 }
 
-// Import implements hopplugin.Importer.
 func (e *External) Import(ctx context.Context, req hopplugin.ImportRequest) (hopplugin.ImportResponse, error) {
 	var resp hopplugin.ImportResponse
 	err := e.call(ctx, []string{"import"}, req, &resp)
 	return resp, err
 }
 
-// Check implements hopplugin.Checker.
 func (e *External) Check(ctx context.Context, req hopplugin.CheckRequest) (hopplugin.CheckResponse, error) {
 	var resp hopplugin.CheckResponse
 	err := e.call(ctx, []string{"check"}, req, &resp)
 	return resp, err
 }
 
-// Command implements hopplugin.Commander. The terminal is attached directly.
 func (e *External) Command(ctx context.Context, name string, args []string, streams hopplugin.IO) error {
 	cmd := exec.CommandContext(ctx, e.path, append([]string{"command", name}, args...)...)
 	cmd.Env = pluginEnv(e.info.Env)

@@ -1,4 +1,3 @@
-// Command hop jumps to kubectl contexts, ssh hosts and other tools by words.
 package main
 
 import (
@@ -10,7 +9,6 @@ import (
 	"github.com/UnfamousThomas/hop/internal/cli"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
 func main() {

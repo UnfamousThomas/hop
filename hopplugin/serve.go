@@ -9,13 +9,10 @@ import (
 	"os"
 )
 
-// Serve runs the plugin protocol for the current process and exits. Call it
-// from main.
 func Serve(p Plugin) {
 	os.Exit(Main(context.Background(), p, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-// Main is Serve without the exit, for tests. It returns the exit code.
 func Main(ctx context.Context, p Plugin, args []string, in io.Reader, out, errw io.Writer) int {
 	if len(args) == 0 {
 		_, _ = fmt.Fprintln(errw, "this is a hop plugin; it is started by hop (try `hop plugin info`)")

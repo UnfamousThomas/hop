@@ -13,12 +13,12 @@ func TestSetupTellsThisShellToReloadWhenAlreadyInstalled(t *testing.T) {
 	if code, _, errs := hop(t, "setup", "--shell", "bash", "--file", rc); code != 0 || !strings.Contains(errs, "added the hop integration") {
 		t.Fatalf("first setup: code %d, %q", code, errs)
 	}
-	// Run without the wrapper function (HOP_EVAL_FILE is empty): the shell predates the setup.
+
 	code, _, errs := hop(t, "setup", "--shell", "bash", "--file", rc)
 	if code != 0 || !strings.Contains(errs, "already set up") || !strings.Contains(errs, "source "+rc) {
 		t.Errorf("second setup: code %d, %q", code, errs)
 	}
-	// Through the wrapper (HOP_EVAL_FILE set) there is nothing to reload.
+
 	t.Setenv("HOP_EVAL_FILE", filepath.Join(t.TempDir(), "eval"))
 	if _, _, errs := hop(t, "setup", "--shell", "bash", "--file", rc); strings.Contains(errs, "has not loaded") {
 		t.Errorf("wrapper active, but told to reload: %q", errs)

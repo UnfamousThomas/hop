@@ -1,5 +1,3 @@
-// Package builtin implements hop's own target types (kube, ssh, exec, url)
-// through the same hopplugin interface external plugins use.
 package builtin
 
 import (
@@ -10,7 +8,6 @@ import (
 	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
-// All returns the built-in plugins.
 func All() []hopplugin.Plugin {
 	return []hopplugin.Plugin{NewKube(), SSH{}, Exec{}, URL{}}
 }

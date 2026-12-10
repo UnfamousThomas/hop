@@ -61,7 +61,7 @@ func (a *app) setupCommand() *cobra.Command {
 			if !changed {
 				fmt.Fprintln(a.streams.Err, a.errSt.ok.Render("already set up in "+path))
 				if a.getenv("HOP_EVAL_FILE") == "" {
-					// hop ran without its wrapper function: this shell predates the setup.
+
 					fmt.Fprintln(a.streams.Err, "but this shell has not loaded it. Run:", a.errSt.bold.Render(reloadHint(sh, path)), "(or open a new terminal)")
 				}
 				return nil

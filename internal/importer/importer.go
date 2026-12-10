@@ -1,4 +1,3 @@
-// Package importer turns the targets a plugin discovered into a config file.
 package importer
 
 import (
@@ -10,8 +9,6 @@ import (
 	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
-// Marshal renders entries as a conf.d document with a section for the plugin.
-// Keys are ordered: name, the plugin's fields, then tags alphabetically.
 func Marshal(info hopplugin.Info, entries []map[string]any) ([]byte, error) {
 	priority := []string{"name"}
 	for _, f := range info.Fields {

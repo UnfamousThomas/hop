@@ -20,7 +20,6 @@ func TestRecordAndPrevious(t *testing.T) {
 		}
 	}
 
-	// Reload to prove persistence.
 	s, err = Open(dir)
 	if err != nil {
 		t.Fatal(err)

@@ -7,15 +7,13 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Parse decodes one YAML document. Unknown keys inside sections are errors;
-// whether a section's plugin exists is checked when the config is built.
 func Parse(data []byte) (Document, error) {
 	doc := Document{Aliases: map[string]StringList{}, Sections: map[string]Section{}}
 	var root yaml.Node
 	if err := yaml.Unmarshal(data, &root); err != nil {
 		return Document{}, err
 	}
-	if root.Kind == 0 { // empty file
+	if root.Kind == 0 {
 		return doc, nil
 	}
 	if root.Kind != yaml.DocumentNode || len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode {

@@ -13,7 +13,6 @@ import (
 	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
-// Dir returns the configuration directory ($HOP_CONFIG_DIR or the user config dir).
 func Dir() (string, error) {
 	if d := os.Getenv("HOP_CONFIG_DIR"); d != "" {
 		return d, nil
@@ -25,7 +24,6 @@ func Dir() (string, error) {
 	return filepath.Join(base, "hop"), nil
 }
 
-// PluginDir returns where installed plugins live ($HOP_PLUGIN_DIR or <config dir>/plugins).
 func PluginDir() (string, error) {
 	if d := os.Getenv("HOP_PLUGIN_DIR"); d != "" {
 		return d, nil
@@ -37,7 +35,6 @@ func PluginDir() (string, error) {
 	return filepath.Join(dir, "plugins"), nil
 }
 
-// StateDir returns where hop keeps history and plugin state files.
 func StateDir() (string, error) {
 	if d := os.Getenv("HOP_STATE_DIR"); d != "" {
 		return d, nil
@@ -59,30 +56,26 @@ func StateDir() (string, error) {
 	return filepath.Join(home, ".local", "state", "hop"), nil
 }
 
-// ErrNotFound is returned by Load when config.yaml does not exist.
 var ErrNotFound = errors.New("no hop config found")
 
 var defaultEnvs = []string{"dev", "test", "stage", "live"}
 
-// Registry tells the config which plugins exist and what they accept.
 type Registry interface {
 	Info(name string) (hopplugin.Info, error)
 }
 
-// Config is the merged configuration with all targets expanded.
 type Config struct {
 	Dir     string
 	Aliases map[string][]string
 	Envs    []string
 	Safety  Safety
 	Targets []Target
-	// Plugins are the plugins used by at least one section, in first-use order.
+
 	Plugins []string
 
 	canon map[string]string
 }
 
-// Load reads <dir>/config.yaml and every <dir>/conf.d/*.yaml.
 func Load(dir string, reg Registry) (*Config, error) {
 	main := filepath.Join(dir, "config.yaml")
 	if _, err := os.Stat(main); err != nil {
@@ -114,8 +107,6 @@ func Load(dir string, reg Registry) (*Config, error) {
 	return Build(dir, reg, files, docs)
 }
 
-// Build merges parsed documents and expands their targets. names label the
-// documents in error messages.
 func Build(dir string, reg Registry, names []string, docs []Document) (*Config, error) {
 	c := &Config{Dir: dir, Aliases: map[string][]string{}}
 	defaults := map[string]map[string]any{}
@@ -199,7 +190,6 @@ func buildCanon(aliases map[string][]string) (map[string]string, error) {
 	return canon, nil
 }
 
-// Canon maps a word to its canonical form through the aliases (lower-cased).
 func (c *Config) Canon(w string) string {
 	w = strings.ToLower(w)
 	if v, ok := c.canon[w]; ok {
@@ -208,15 +198,12 @@ func (c *Config) Canon(w string) string {
 	return w
 }
 
-// AliasMap returns every alias with its canonical word.
 func (c *Config) AliasMap() map[string]string { return maps.Clone(c.canon) }
 
-// ConfirmDanger reports whether dangerous targets need confirmation.
 func (c *Config) ConfirmDanger() bool {
 	return c.Safety.Confirm == nil || *c.Safety.Confirm
 }
 
-// IsDanger reports whether acting on t needs extra care.
 func (c *Config) IsDanger(t Target) bool {
 	if t.Danger != nil {
 		return *t.Danger
@@ -251,7 +238,6 @@ func (c *Config) dangerTags(tags map[string]string) bool {
 	return false
 }
 
-// DangerEnv says, for each known environment, whether it is dangerous.
 func (c *Config) DangerEnv() map[string]bool {
 	out := make(map[string]bool, len(c.Envs))
 	for _, e := range c.Envs {
@@ -260,7 +246,6 @@ func (c *Config) DangerEnv() map[string]bool {
 	return out
 }
 
-// Find returns the target with exactly this name.
 func (c *Config) Find(name string) (Target, bool) {
 	for _, t := range c.Targets {
 		if t.Name == name {

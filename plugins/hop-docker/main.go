@@ -1,13 +1,3 @@
-// Command hop-docker is a first-party hop plugin: open a shell in, or follow
-// the logs of, docker containers.
-//
-//	hop plugin install docker
-//
-//	docker:
-//	  targets:
-//	    - container: example-api
-//	      env: dev
-//	      context: remote-dev   # optional docker context
 package main
 
 import (

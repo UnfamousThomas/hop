@@ -13,7 +13,6 @@ const (
 	markerEnd   = "# <<< hop shell integration <<<"
 )
 
-// DetectLogin guesses the interactive shell: $SHELL on unix, pwsh on Windows.
 func DetectLogin(getenv func(string) string) string {
 	if runtime.GOOS == "windows" {
 		return Pwsh
@@ -27,7 +26,6 @@ func DetectLogin(getenv func(string) string) string {
 	return Bash
 }
 
-// RCFile returns the startup file that should load the integration.
 func RCFile(sh, home string) (string, error) {
 	switch sh {
 	case Bash:
@@ -43,7 +41,6 @@ func RCFile(sh, home string) (string, error) {
 	return "", fmt.Errorf("unsupported shell %q (want bash, zsh or pwsh)", sh)
 }
 
-// Block returns the marked snippet to put in the startup file.
 func Block(sh string) string {
 	var body string
 	switch sh {
@@ -59,8 +56,6 @@ func Block(sh string) string {
 	return markerStart + "\n" + body + markerEnd + "\n"
 }
 
-// Install puts the block into the file, replacing an earlier hop block.
-// It reports whether the file changed.
 func Install(path, block string) (bool, error) {
 	old, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -92,7 +87,6 @@ func Install(path, block string) (bool, error) {
 	return true, os.WriteFile(path, []byte(updated), mode)
 }
 
-// Installed reports whether the file contains the hop block.
 func Installed(path string) bool {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -102,7 +96,6 @@ func Installed(path string) bool {
 	return ok
 }
 
-// Uninstall removes the hop block. It reports whether the file changed.
 func Uninstall(path string) (bool, error) {
 	old, err := os.ReadFile(path)
 	if err != nil {
@@ -126,7 +119,6 @@ func Uninstall(path string) (bool, error) {
 	return true, os.WriteFile(path, []byte(updated), 0o644)
 }
 
-// findBlock returns the byte range of the marked block including its last newline.
 func findBlock(content string) (start, end int, ok bool) {
 	start = strings.Index(content, markerStart)
 	if start < 0 {

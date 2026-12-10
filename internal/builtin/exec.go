@@ -12,10 +12,8 @@ import (
 	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
-// Exec runs a local command.
 type Exec struct{}
 
-// Info implements hopplugin.Plugin.
 func (Exec) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "exec",
@@ -31,7 +29,6 @@ func (Exec) Info() hopplugin.Info {
 	}
 }
 
-// Validate implements hopplugin.Plugin.
 func (Exec) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
 	var resp hopplugin.ValidateResponse
 	for _, t := range req.Targets {
@@ -43,7 +40,6 @@ func (Exec) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugi
 	return resp, nil
 }
 
-// Plan implements hopplugin.Plugin.
 func (Exec) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
 	f := hopplugin.Fields(req.Target.Fields)
 	argv := slices.Clone(f.Strings("command"))
@@ -69,10 +65,8 @@ func (Exec) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, 
 	}, nil
 }
 
-// URL opens a web page.
 type URL struct{}
 
-// Info implements hopplugin.Plugin.
 func (URL) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "url",
@@ -83,7 +77,6 @@ func (URL) Info() hopplugin.Info {
 	}
 }
 
-// Validate implements hopplugin.Plugin.
 func (URL) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
 	var resp hopplugin.ValidateResponse
 	for _, t := range req.Targets {
@@ -95,7 +88,6 @@ func (URL) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugin
 	return resp, nil
 }
 
-// Plan implements hopplugin.Plugin.
 func (URL) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
 	raw := hopplugin.Fields(req.Target.Fields).String("url")
 	return hopplugin.Plan{Kind: hopplugin.KindOpen, URL: raw, Summary: "open " + raw}, nil

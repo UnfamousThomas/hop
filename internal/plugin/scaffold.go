@@ -77,8 +77,6 @@ and run ` + "`hop hello`" + `.
 Protocol and SDK: https://github.com/UnfamousThomas/hop/tree/main/hopplugin
 `
 
-// Scaffold creates a Go plugin skeleton in dir/hop-<name>. With initModule it
-// also runs `go mod init/get/tidy` there.
 func Scaffold(ctx context.Context, dir, name string, initModule bool) (string, error) {
 	if !ValidName(name) {
 		return "", fmt.Errorf("%q is not a valid plugin name (lower-case letters, digits, - and _)", name)

@@ -61,7 +61,7 @@ func (r infoReg) Info(name string) (hopplugin.Info, error) {
 
 func TestRunValidatesAndChecksEachPlugin(t *testing.T) {
 	a := &checkPlugin{name: "alpha", invalid: "a2", checks: true}
-	b := &checkPlugin{name: "beta"} // no checks
+	b := &checkPlugin{name: "beta"}
 	all := infoReg{"alpha": a, "beta": b}
 	doc, err := config.Parse([]byte(`
 aliases: {live: [prod]}
@@ -95,7 +95,7 @@ beta:
 	if strings.Contains(joined, "beta: checked") {
 		t.Errorf("beta does not check:\n%s", joined)
 	}
-	// The plugin only receives its own targets, plus what it needs to judge environments.
+
 	if len(a.seen.Targets) != 2 || a.seen.Aliases["prod"] != "live" || !a.seen.DangerEnv["live"] {
 		t.Errorf("check request = %+v", a.seen)
 	}

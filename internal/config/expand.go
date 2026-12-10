@@ -12,7 +12,6 @@ import (
 
 var varRe = regexp.MustCompile(`\$?\{(\w+)\}`)
 
-// Keys of a target entry that belong to hop itself, not to the plugin.
 const (
 	keyName    = "name"
 	keyWords   = "words"
@@ -41,7 +40,6 @@ func (r *renderer) sub(s string) string {
 	})
 }
 
-// value renders templates inside any YAML value.
 func (r *renderer) value(v any) any {
 	switch x := v.(type) {
 	case string:
@@ -173,7 +171,6 @@ func excluded(ex []map[string]string, vars map[string]string) bool {
 	return false
 }
 
-// deepMerge returns base overlaid with over; mappings merge, other values are replaced.
 func deepMerge(base, over map[string]any) map[string]any {
 	out := maps.Clone(base)
 	if out == nil {
@@ -191,7 +188,6 @@ func deepMerge(base, over map[string]any) map[string]any {
 	return out
 }
 
-// expandEntry turns one entry of a section into concrete targets.
 func expandEntry(entry, defaults map[string]any, info hopplugin.Info, source string) ([]Target, error) {
 	raw := maps.Clone(entry)
 	take := func(k string) any { v := raw[k]; delete(raw, k); return v }

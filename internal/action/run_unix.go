@@ -10,8 +10,6 @@ import (
 	"syscall"
 )
 
-// runCommand replaces the hop process, so the command owns the terminal and
-// receives signals directly.
 func runCommand(_ context.Context, p Plan, _ IO) error {
 	path, err := exec.LookPath(p.Argv[0])
 	if err != nil {

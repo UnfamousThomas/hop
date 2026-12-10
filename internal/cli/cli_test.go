@@ -102,7 +102,7 @@ func TestListJSONAndType(t *testing.T) {
 
 func TestDangerousNeedsConfirmation(t *testing.T) {
 	setup(t)
-	// Without a terminal, a dangerous target is refused unless --yes is given.
+
 	code, _, errs := hop(t, "redis", "live")
 	if code != 1 || !strings.Contains(errs, "dangerous") {
 		t.Errorf("code %d, stderr %q", code, errs)
@@ -133,7 +133,7 @@ func TestConfigInitAndCheck(t *testing.T) {
 	if code, _, errs := hop(t, "config", "init"); code != 0 {
 		t.Fatalf("init: %s", errs)
 	}
-	// The starter config must load with the real built-in plugins.
+
 	code, out, errs := hop(t, "config", "check")
 	if code != 0 || !strings.HasPrefix(out, "ok:") || !strings.Contains(out, "kube 10") || !strings.Contains(out, "ssh 5") {
 		t.Errorf("check: code %d, %s %s", code, out, errs)
@@ -207,7 +207,7 @@ func TestImportSSHWritesConfigThatLoads(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "ssh alice@web1.example.com") {
 		t.Errorf("imported target does not work: code %d, %q %q", code, out, errs)
 	}
-	// Importing again finds nothing new.
+
 	if _, _, errs := hop(t, "import", "ssh", "--arg", "file="+sshConfig, "--yes"); !strings.Contains(errs, "nothing new") {
 		t.Errorf("second import: %q", errs)
 	}

@@ -33,7 +33,6 @@ func TestInstallIsIdempotentAndPreservesContent(t *testing.T) {
 		t.Fatalf("second install: changed=%v err=%v", changed, err)
 	}
 
-	// A different block replaces the old one instead of adding a second.
 	if _, err := Install(path, Block(Zsh)); err != nil {
 		t.Fatal(err)
 	}

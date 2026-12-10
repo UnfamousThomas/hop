@@ -16,11 +16,8 @@ import (
 	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
-// SSH connects to hosts. hop builds the ssh arguments itself, so jump hosts,
-// keys and options can come from the config instead of ~/.ssh/config.
 type SSH struct{}
 
-// Info implements hopplugin.Plugin.
 func (SSH) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "ssh",
@@ -51,7 +48,6 @@ func (SSH) Info() hopplugin.Info {
 	}
 }
 
-// Validate implements hopplugin.Plugin.
 func (SSH) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
 	var resp hopplugin.ValidateResponse
 	for _, t := range req.Targets {
@@ -64,7 +60,6 @@ func (SSH) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugin
 	return resp, nil
 }
 
-// Plan implements hopplugin.Plugin.
 func (SSH) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
 	f := hopplugin.Fields(req.Target.Fields)
 	argv := []string{"ssh"}
@@ -113,7 +108,6 @@ func (SSH) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, e
 	return hopplugin.Plan{Kind: hopplugin.KindExec, Argv: argv, Summary: "ssh " + dest}, nil
 }
 
-// Check implements hopplugin.Checker.
 func (SSH) Check(context.Context, hopplugin.CheckRequest) (hopplugin.CheckResponse, error) {
 	if _, err := exec.LookPath("ssh"); err != nil {
 		return hopplugin.CheckResponse{Findings: []hopplugin.Finding{
@@ -123,7 +117,6 @@ func (SSH) Check(context.Context, hopplugin.CheckRequest) (hopplugin.CheckRespon
 	return hopplugin.CheckResponse{}, nil
 }
 
-// Import implements hopplugin.Importer.
 func (SSH) Import(_ context.Context, req hopplugin.ImportRequest) (hopplugin.ImportResponse, error) {
 	path := req.Args["file"]
 	if path == "" {
@@ -156,7 +149,6 @@ func (SSH) Import(_ context.Context, req hopplugin.ImportRequest) (hopplugin.Imp
 	return resp, nil
 }
 
-// parseSSHConfig reads Host blocks without wildcards.
 func parseSSHConfig(r io.Reader) ([]map[string]any, error) {
 	var out []map[string]any
 	var cur map[string]any

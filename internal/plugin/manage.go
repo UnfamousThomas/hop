@@ -13,25 +13,16 @@ import (
 	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
-// FirstPartyBase is the Go package path under which hop's own plugins live;
-// `hop plugin install docker` means <FirstPartyBase>/hop-docker.
 const FirstPartyBase = "github.com/UnfamousThomas/hop/plugins"
 
-// Source describes where an install comes from.
 type Source struct {
-	// Kind is "dir", "file" or "go".
 	Kind string
-	// Value is a directory, a file, or a Go package path with version.
+
 	Value string
-	// Name is the plugin name the result should have.
+
 	Name string
 }
 
-// ResolveSource works out what an install argument means:
-//   - a directory: built with `go build`
-//   - a file: copied (it must be a hop plugin executable)
-//   - a bare name such as "docker": the first-party plugin of that name
-//   - a Go package path such as github.com/someone/hop-foo[@version]: `go install`
 func ResolveSource(arg string) (Source, error) {
 	if arg == "" {
 		return Source{}, errors.New("nothing to install")
@@ -64,8 +55,6 @@ func nameFromBase(base string) string {
 	return strings.TrimPrefix(base, "hop-")
 }
 
-// Install installs the plugin described by src into the registry directory,
-// verifies it answers the protocol, and returns its description.
 func (r *Registry) Install(ctx context.Context, src Source, out, errw io.Writer) (hopplugin.Info, error) {
 	if !ValidName(src.Name) {
 		return hopplugin.Info{}, fmt.Errorf("%q is not a valid plugin name (lower-case letters, digits, - and _)", src.Name)
@@ -83,7 +72,7 @@ func (r *Registry) Install(ctx context.Context, src Source, out, errw io.Writer)
 	if err != nil {
 		return hopplugin.Info{}, err
 	}
-	// Describe the binary in the temp dir first: a broken plugin never lands in the plugins dir.
+
 	info, err := describe(built)
 	if err != nil {
 		return hopplugin.Info{}, err
@@ -105,7 +94,6 @@ func (r *Registry) Install(ctx context.Context, src Source, out, errw io.Writer)
 	return info, nil
 }
 
-// obtain produces an executable for src inside tmp.
 func (r *Registry) obtain(ctx context.Context, src Source, tmp string, out, errw io.Writer) (string, error) {
 	switch src.Kind {
 	case "file":
@@ -147,7 +135,6 @@ func copyExecutable(from, to string) error {
 	return os.Rename(tmp, to)
 }
 
-// Remove uninstalls an external plugin.
 func (r *Registry) Remove(name string) error {
 	if r.IsBuiltin(name) {
 		return fmt.Errorf("%q %w", name, ErrBuiltin)

@@ -1,4 +1,3 @@
-// Package doctor asks every plugin in use to validate and lint its targets.
 package doctor
 
 import (
@@ -9,13 +8,10 @@ import (
 	"github.com/UnfamousThomas/hop/internal/config"
 )
 
-// Plugins looks plugins up by name (satisfied by *plugin.Registry).
 type Plugins interface {
 	Get(name string) (hopplugin.Plugin, error)
 }
 
-// Run validates the targets of each plugin in use and runs the plugin's own
-// checks. A plugin that fails is reported as a finding, not as an error.
 func Run(ctx context.Context, cfg *config.Config, plugins Plugins, getenv func(string) string) []hopplugin.Finding {
 	var out []hopplugin.Finding
 	for _, name := range cfg.Plugins {
@@ -62,7 +58,6 @@ func Run(ctx context.Context, cfg *config.Config, plugins Plugins, getenv func(s
 	return out
 }
 
-// Format renders a finding as one line.
 func Format(f hopplugin.Finding) string {
 	return fmt.Sprintf("%-4s %s: %s", f.Level, f.Subject, f.Message)
 }

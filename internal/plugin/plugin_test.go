@@ -15,8 +15,6 @@ import (
 	"github.com/UnfamousThomas/hop/internal/builtin"
 )
 
-// installDocker builds the example plugin from the repository into a fresh
-// plugins directory, exercising the real wire protocol.
 func installDocker(t *testing.T) *Registry {
 	t.Helper()
 	if testing.Short() {
@@ -69,7 +67,6 @@ func TestInstallAndUseExternalPlugin(t *testing.T) {
 		t.Errorf("plan = %+v", plan)
 	}
 
-	// Errors from the plugin come back with its name.
 	_, err = p.Plan(context.Background(), hopplugin.PlanRequest{Target: hopplugin.Target{Name: "x"}, Action: "nonsense"})
 	if err == nil || !strings.Contains(err.Error(), "plugin docker plan") || !strings.Contains(err.Error(), "unknown action") {
 		t.Errorf("err = %v", err)
@@ -97,7 +94,6 @@ func TestInfoIsCachedUntilTheBinaryChanges(t *testing.T) {
 		t.Fatalf("describing the plugin should write the cache: %v", err)
 	}
 
-	// A fresh registry uses the cache; replacing the binary invalidates it.
 	reg2 := NewRegistry(reg.Dir(), builtin.All()...)
 	if _, err := reg2.Info("docker"); err != nil {
 		t.Fatal(err)
@@ -175,7 +171,7 @@ func TestResolveSource(t *testing.T) {
 			continue
 		}
 		if runtime.GOOS == "windows" && tc.want.Kind == "dir" {
-			continue // the temp dir may be reported by its short name
+			continue
 		}
 		if got != tc.want {
 			t.Errorf("ResolveSource(%q) = %+v, want %+v", tc.arg, got, tc.want)

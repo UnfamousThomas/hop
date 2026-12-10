@@ -11,7 +11,6 @@ import (
 	"github.com/UnfamousThomas/hop/internal/config"
 )
 
-// fake is a plugin whose plan the test controls.
 type fake struct {
 	info hopplugin.Info
 	plan func(hopplugin.PlanRequest) hopplugin.Plan
@@ -71,7 +70,7 @@ func TestPrepareExecAndRequest(t *testing.T) {
 	if f.seen.StateDir != filepath.Join(req.StateDir, "fake") {
 		t.Errorf("state dir = %q", f.seen.StateDir)
 	}
-	// Only the variables the plugin asked for are passed.
+
 	if f.seen.Env["WANTED"] != "yes" || len(f.seen.Env) != 1 {
 		t.Errorf("env = %v", f.seen.Env)
 	}

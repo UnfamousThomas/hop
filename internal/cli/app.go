@@ -1,4 +1,3 @@
-// Package cli wires hop's commands together.
 package cli
 
 import (
@@ -19,7 +18,6 @@ import (
 	"github.com/UnfamousThomas/hop/internal/plugin"
 )
 
-// Streams are the process streams; tests substitute buffers.
 type Streams struct {
 	In  io.Reader
 	Out io.Writer
@@ -44,8 +42,8 @@ func newStyles(w io.Writer) styles {
 type app struct {
 	streams Streams
 	getenv  func(string) string
-	errSt   styles // styles for stderr
-	outSt   styles // styles for stdout
+	errSt   styles
+	outSt   styles
 
 	reg *plugin.Registry
 }
@@ -57,7 +55,6 @@ func isTTY(v any) bool {
 
 func (a *app) interactive() bool { return isTTY(a.streams.In) && isTTY(a.streams.Err) }
 
-// plugins returns the plugin registry (built-in plugins plus installed ones).
 func (a *app) plugins() (*plugin.Registry, error) {
 	if a.reg != nil {
 		return a.reg, nil
@@ -98,7 +95,6 @@ func (a *app) openHistory() (*history.Store, error) {
 	return history.Open(dir)
 }
 
-// Execute runs hop and returns the process exit code.
 func Execute(ctx context.Context, version string, args []string, streams Streams) int {
 	a := &app{
 		streams: streams,

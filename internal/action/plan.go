@@ -1,5 +1,3 @@
-// Package action turns a plugin's Plan into something hop can do: it checks the
-// plan, renders shell changes, writes files, and runs commands.
 package action
 
 import (
@@ -17,47 +15,42 @@ import (
 	"github.com/UnfamousThomas/hop/internal/shell"
 )
 
-// Kind says how a Plan is carried out.
 type Kind int
 
 const (
-	// KindExec runs Argv, replacing the hop process where the OS allows it.
 	KindExec Kind = iota
-	// KindEval hands Eval to the calling shell wrapper.
+
 	KindEval
-	// KindOpen opens URL in the browser.
+
 	KindOpen
 )
 
-// Plan is a checked plan ready to run. Preparing one has no side effects.
 type Plan struct {
 	Kind    Kind
 	Argv    []string
-	Env     []string // extra KEY=VALUE entries for KindExec
+	Env     []string
 	Dir     string
-	Eval    string // shell script for KindEval
+	Eval    string
 	URL     string
-	Files   map[string]string // files to write before acting (absolute path -> content)
-	Summary string            // one line for the user
+	Files   map[string]string
+	Summary string
 	Plugin  string
 }
 
-// Request describes what to do with a target.
 type Request struct {
 	Target config.Target
 	Action string
 	Args   []string
 	Danger bool
-	// Shell is the calling shell (bash, zsh or pwsh).
+
 	Shell string
-	// StateDir is hop's state directory; each plugin gets a subdirectory.
+
 	StateDir string
 	Getenv   func(string) string
 }
 
 var envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// coreEnv are variables only hop itself may set in the calling shell.
 var coreEnv = map[string]bool{
 	"HOP_TARGET": true, "HOP_DANGER": true, "HOP_SHELL": true, "HOP_EVAL_FILE": true,
 	"HOP_CONFIG_DIR": true, "HOP_STATE_DIR": true, "HOP_PLUGIN_DIR": true,
@@ -65,12 +58,10 @@ var coreEnv = map[string]bool{
 	"HOME": true, "SHELL": true, "IFS": true, "PROMPT_COMMAND": true, "BASH_ENV": true, "ENV": true,
 }
 
-// PluginStateDir is the directory a plugin may write files in.
 func PluginStateDir(stateDir, plugin string) string {
 	return filepath.Join(stateDir, plugin)
 }
 
-// DefaultAction returns the action used when none is requested.
 func DefaultAction(info hopplugin.Info) string {
 	for _, a := range info.Actions {
 		if a.Default {
@@ -83,9 +74,6 @@ func DefaultAction(info hopplugin.Info) string {
 	return ""
 }
 
-// Prepare asks the plugin what to do for req and checks the answer. A plugin
-// can only describe an action: it cannot change the environment of the shell
-// beyond plain variables, write outside its state directory, or hide what it runs.
 func Prepare(ctx context.Context, p hopplugin.Plugin, req Request) (Plan, error) {
 	info := p.Info()
 	action := req.Action
@@ -167,7 +155,7 @@ func check(raw hopplugin.Plan, plugin, state string, req Request) (Plan, error) 
 				return Plan{}, err
 			}
 		}
-		// hop itself marks the active target, for prompts and `hop -`.
+
 		set["HOP_TARGET"] = req.Target.Name
 		if req.Danger {
 			set["HOP_DANGER"] = "1"
@@ -191,7 +179,6 @@ func checkEnvName(plugin, name string) error {
 	return nil
 }
 
-// Display renders argv as a copy-pasteable command line.
 func Display(argv []string) string {
 	parts := make([]string, len(argv))
 	for i, a := range argv {

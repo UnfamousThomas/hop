@@ -410,7 +410,7 @@ func (a *app) runPluginCommand(ctx context.Context, name, command string, args [
 		return fmt.Errorf("the %s plugin has no command %q", name, command)
 	}
 	err = cmdr.Command(ctx, command, args, hopplugin.IO{In: a.streams.In, Out: a.streams.Out, Err: a.streams.Err})
-	// The plugin already explained itself on stderr; pass its exit status on.
+
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		return &action.ExitError{Code: exitErr.ExitCode()}
@@ -418,8 +418,6 @@ func (a *app) runPluginCommand(ctx context.Context, name, command string, args [
 	return err
 }
 
-// addPluginCommands registers `hop <command>` for commands plugins provide,
-// unless the name is taken by hop itself.
 func (a *app) addPluginCommands(root *cobra.Command) {
 	reg, err := a.plugins()
 	if err != nil {

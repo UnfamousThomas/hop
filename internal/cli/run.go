@@ -22,7 +22,7 @@ var errAmbiguous = errors.New("ambiguous")
 type runOpts struct {
 	typ    string
 	action string
-	args   []string // everything after --
+	args   []string
 	pick   bool
 	first  bool
 	dryRun bool
@@ -50,7 +50,6 @@ func filterType(targets []config.Target, typ string) []config.Target {
 	return slices.DeleteFunc(slices.Clone(targets), func(t config.Target) bool { return t.Type != typ })
 }
 
-// run resolves the words to one target and acts on it.
 func (a *app) run(ctx context.Context, words []string, o runOpts) error {
 	if err := a.validType(o.typ); err != nil {
 		return err
@@ -112,7 +111,7 @@ func (a *app) resolve(cfg *config.Config, hist *history.Store, words []string, o
 	case len(res) == 1 || o.first:
 		return res[0].Target, nil
 	case res[0].Score > res[1].Score:
-		// One target is clearly the best match (e.g. the word is in its name).
+
 		return res[0].Target, nil
 	}
 	if len(words) == 1 {
@@ -226,8 +225,6 @@ func (a *app) confirm(t config.Target) error {
 	return nil
 }
 
-// emitEval hands a script to the shell wrapper (HOP_EVAL_FILE) or, when hop is
-// used without it, prints it if stdout is being captured.
 func (a *app) emitEval(script string) error {
 	if path := a.getenv("HOP_EVAL_FILE"); path != "" {
 		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600)
@@ -249,8 +246,6 @@ func (a *app) emitEval(script string) error {
 	return errors.New("cannot change the shell without integration")
 }
 
-// integrationHint explains how to get the shell integration working: reload
-// the startup file when hop is already set up there, otherwise run `hop setup`.
 func (a *app) integrationHint() string {
 	sh := shell.DetectLogin(a.getenv)
 	if home, err := os.UserHomeDir(); err == nil {
@@ -262,7 +257,7 @@ func (a *app) integrationHint() string {
 }
 
 func (a *app) goBack(ctx context.Context, cfg *config.Config, hist *history.Store, o runOpts) error {
-	// The target active in this shell (set by plugins that change the shell).
+
 	current := ""
 	if active, ok := cfg.Find(a.getenv("HOP_TARGET")); ok && (o.typ == "" || active.Type == o.typ) {
 		current = active.Name

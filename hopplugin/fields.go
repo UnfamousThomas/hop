@@ -5,11 +5,8 @@ import (
 	"strings"
 )
 
-// Fields gives typed access to Target.Fields, whose values come from YAML or
-// JSON (strings, numbers, booleans, lists and maps).
 type Fields map[string]any
 
-// String returns a scalar field as a string, or "" when missing.
 func (f Fields) String(key string) string {
 	switch v := f[key].(type) {
 	case nil:
@@ -23,7 +20,6 @@ func (f Fields) String(key string) string {
 	}
 }
 
-// Strings returns a list field; a scalar counts as a one-item list.
 func (f Fields) Strings(key string) []string {
 	switch v := f[key].(type) {
 	case nil:
@@ -41,7 +37,6 @@ func (f Fields) Strings(key string) []string {
 	}
 }
 
-// Map returns a mapping field with its values as strings.
 func (f Fields) Map(key string) map[string]string {
 	switch v := f[key].(type) {
 	case map[string]string:
@@ -56,7 +51,6 @@ func (f Fields) Map(key string) map[string]string {
 	return nil
 }
 
-// Bool returns a boolean field; the strings "true" and "yes" count as true.
 func (f Fields) Bool(key string) bool {
 	switch v := f[key].(type) {
 	case bool:

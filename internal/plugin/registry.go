@@ -1,5 +1,3 @@
-// Package plugin finds, runs and manages hop plugins: the built-in ones and
-// external programs named hop-<name> in the plugins directory.
 package plugin
 
 import (
@@ -19,7 +17,6 @@ import (
 
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
-// ValidName reports whether name can be a plugin name.
 func ValidName(name string) bool { return nameRe.MatchString(name) }
 
 func exeSuffix() string {
@@ -29,8 +26,6 @@ func exeSuffix() string {
 	return ""
 }
 
-// Registry knows the built-in plugins and the installed external ones.
-// External plugins are only ever loaded from its directory, never from PATH.
 type Registry struct {
 	dir      string
 	builtins map[string]hopplugin.Plugin
@@ -39,7 +34,6 @@ type Registry struct {
 	cache map[string]*External
 }
 
-// NewRegistry returns a registry over dir with the given built-in plugins.
 func NewRegistry(dir string, builtins ...hopplugin.Plugin) *Registry {
 	r := &Registry{dir: dir, builtins: map[string]hopplugin.Plugin{}, cache: map[string]*External{}}
 	for _, b := range builtins {
@@ -48,10 +42,8 @@ func NewRegistry(dir string, builtins ...hopplugin.Plugin) *Registry {
 	return r
 }
 
-// Dir is the directory external plugins are installed in.
 func (r *Registry) Dir() string { return r.dir }
 
-// IsBuiltin reports whether name is a built-in plugin.
 func (r *Registry) IsBuiltin(name string) bool {
 	_, ok := r.builtins[name]
 	return ok
@@ -61,7 +53,6 @@ func (r *Registry) binPath(name string) string {
 	return filepath.Join(r.dir, "hop-"+name+exeSuffix())
 }
 
-// Installed lists the names of installed external plugins.
 func (r *Registry) Installed() []string {
 	entries, err := os.ReadDir(r.dir)
 	if err != nil {
@@ -82,7 +73,6 @@ func (r *Registry) Installed() []string {
 	return names
 }
 
-// Builtins lists the names of the built-in plugins.
 func (r *Registry) Builtins() []string {
 	names := make([]string, 0, len(r.builtins))
 	for n := range r.builtins {
@@ -100,7 +90,6 @@ func (r *Registry) unknown(name string) error {
 	return fmt.Errorf("no plugin named %q (built in: %s; %s)", name, strings.Join(r.Builtins(), ", "), hint)
 }
 
-// Get returns the plugin called name.
 func (r *Registry) Get(name string) (hopplugin.Plugin, error) {
 	if b, ok := r.builtins[name]; ok {
 		return b, nil
@@ -126,8 +115,6 @@ func (r *Registry) Get(name string) (hopplugin.Plugin, error) {
 	return e, nil
 }
 
-// Info returns the description of a plugin without running it when possible.
-// It satisfies config.Registry.
 func (r *Registry) Info(name string) (hopplugin.Info, error) {
 	p, err := r.Get(name)
 	if err != nil {
@@ -136,8 +123,6 @@ func (r *Registry) Info(name string) (hopplugin.Info, error) {
 	return p.Info(), nil
 }
 
-// All returns the descriptions of every built-in and installed plugin.
-// Installed plugins that fail to describe themselves are skipped.
 func (r *Registry) All() []hopplugin.Info {
 	var out []hopplugin.Info
 	for _, n := range r.Builtins() {
@@ -160,8 +145,6 @@ type infoCache struct {
 	Info    hopplugin.Info `json:"info"`
 }
 
-// cachedInfo avoids starting the plugin on every hop run: the description is
-// stored next to the binary and reused while the binary is unchanged.
 func (r *Registry) cachedInfo(name, path string) (hopplugin.Info, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -187,5 +170,4 @@ func (r *Registry) cachedInfo(name, path string) (hopplugin.Info, error) {
 	return info, nil
 }
 
-// ErrBuiltin is returned when an operation targets a built-in plugin.
 var ErrBuiltin = errors.New("is a built-in plugin")

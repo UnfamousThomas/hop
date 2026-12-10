@@ -176,13 +176,11 @@ func TestKubeUse(t *testing.T) {
 		t.Errorf("overlay:\n%s", got)
 	}
 
-	// A second switch starts from the original kubeconfig, not the overlay.
 	req.Env = map[string]string{"KUBECONFIG": overlay + sep + "/a" + sep + "/b", "HOP_ORIG_KUBECONFIG": "/a" + sep + "/b"}
 	if _, err := k.Plan(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
 
-	// A namespace override shadows the context.
 	req.Target = target("billing-live", map[string]any{"context": "billing-live", "namespace": "other"})
 	p, err = k.Plan(context.Background(), req)
 	if err != nil {
@@ -234,7 +232,7 @@ func TestKubeCheck(t *testing.T) {
 		}
 	}
 	slices.Sort(warned)
-	// A test namespace on a dev cluster is fine; a dev name on a live cluster is not.
+
 	if !slices.Equal(warned, []string{"ghost", "orders-dev"}) {
 		t.Errorf("warned = %v\nall: %v", warned, all)
 	}
