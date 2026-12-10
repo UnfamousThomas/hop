@@ -92,6 +92,16 @@ func Install(path, block string) (bool, error) {
 	return true, os.WriteFile(path, []byte(updated), mode)
 }
 
+// Installed reports whether the file contains the hop block.
+func Installed(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	_, _, ok := findBlock(string(data))
+	return ok
+}
+
 // Uninstall removes the hop block. It reports whether the file changed.
 func Uninstall(path string) (bool, error) {
 	old, err := os.ReadFile(path)

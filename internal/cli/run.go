@@ -244,9 +244,21 @@ func (a *app) emitEval(script string) error {
 		_, err := fmt.Fprint(a.streams.Out, script)
 		return err
 	}
-	fmt.Fprintln(a.streams.Err, a.errSt.warn.Render("shell integration is not active; nothing changed."))
-	fmt.Fprintln(a.streams.Err, a.errSt.dim.Render(`run "hop setup" once to add it to your shell startup file, then restart the shell`))
+	fmt.Fprintln(a.streams.Err, a.errSt.warn.Render("shell integration is not active in this shell; nothing changed."))
+	fmt.Fprintln(a.streams.Err, a.errSt.dim.Render(a.integrationHint()))
 	return errors.New("cannot change the shell without integration")
+}
+
+// integrationHint explains how to get the shell integration working: reload
+// the startup file when hop is already set up there, otherwise run `hop setup`.
+func (a *app) integrationHint() string {
+	sh := shell.DetectLogin(a.getenv)
+	if home, err := os.UserHomeDir(); err == nil {
+		if path, err := shell.RCFile(sh, home); err == nil && shell.Installed(path) {
+			return fmt.Sprintf("hop is set up in %s but this shell has not loaded it: run `%s` or open a new terminal", path, reloadHint(sh, path))
+		}
+	}
+	return `run "hop setup" once to add it to your shell startup file, then restart the shell`
 }
 
 func (a *app) goBack(ctx context.Context, cfg *config.Config, hist *history.Store, o runOpts) error {
