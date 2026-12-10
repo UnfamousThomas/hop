@@ -41,9 +41,11 @@ func (sshPlugin) Info() hopplugin.Info {
 			{Name: "jump", Description: "jump host (-J); `none` disables one from ssh config"},
 			{Name: "identity_file", Description: "private key (-i)"},
 			{Name: "options", Description: "extra ssh options as a mapping (-o key=value)"},
-			{Name: "forwards", Description: "port forwards as a list of -L specs"},
+			{Name: "forwards", Description: "local port forwards (-L) as a list: [bind:]port:host:port"},
+			{Name: "remote_forwards", Description: "remote port forwards (-R) as a list: [bind:]port:host:port"},
+			{Name: "dynamic_forwards", Description: "SOCKS proxies (-D) as a list: [bind:]port"},
 			{Name: "command", Description: "remote command to run instead of a shell"},
-			{Name: "tunnel", Description: "only forward ports, no shell (-N)"},
+			{Name: "tunnel", Description: "only forward ports, no shell (-N); keeps the connection alive and fails if a forward cannot be set up"},
 		},
 		NameField:    "host",
 		Detail:       "{host}",
@@ -53,7 +55,7 @@ func (sshPlugin) Info() hopplugin.Info {
 			{Name: "run", Description: "run the arguments after -- as a remote command"},
 		},
 		Import: &hopplugin.ImportInfo{
-			Description: "Create targets from the Host entries of an ssh config.",
+			Description: "Create targets from the Host entries of an ssh config, including port forwards (LocalForward, RemoteForward, DynamicForward) and the usual keep-alive options.",
 			Args:        []hopplugin.Field{{Name: "file", Description: "ssh config file (default: ~/.ssh/config)"}},
 		},
 		Check: true,
@@ -62,14 +64,74 @@ func (sshPlugin) Info() hopplugin.Info {
 
 func (sshPlugin) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
 	var resp hopplugin.ValidateResponse
+	bad := func(target, msg string) {
+		resp.Errors = append(resp.Errors, hopplugin.TargetError{Target: target, Message: msg})
+	}
 	for _, t := range req.Targets {
-		if p := hopplugin.Fields(t.Fields).String("port"); p != "" {
-			if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
-				resp.Errors = append(resp.Errors, hopplugin.TargetError{Target: t.Name, Message: fmt.Sprintf("port %q is not a port number", p)})
+		f := hopplugin.Fields(t.Fields)
+		if p := f.String("port"); p != "" && !validPort(p) {
+			bad(t.Name, fmt.Sprintf("port %q is not a port number", p))
+		}
+		for _, key := range []string{"forwards", "remote_forwards"} {
+			for _, spec := range f.Strings(key) {
+				if err := checkForward(spec, 3, 4); err != nil {
+					bad(t.Name, fmt.Sprintf("%s: %v (want [bind:]port:host:port)", key, err))
+				}
 			}
+		}
+		for _, spec := range f.Strings("dynamic_forwards") {
+			if err := checkForward(spec, 1, 2); err != nil {
+				bad(t.Name, fmt.Sprintf("dynamic_forwards: %v (want [bind:]port)", err))
+			}
+		}
+		if f.Bool("tunnel") && len(f.Strings("forwards"))+len(f.Strings("remote_forwards"))+len(f.Strings("dynamic_forwards")) == 0 {
+			bad(t.Name, "tunnel: true needs forwards, remote_forwards or dynamic_forwards")
 		}
 	}
 	return resp, nil
+}
+
+func validPort(p string) bool {
+	n, err := strconv.Atoi(p)
+	return err == nil && n >= 1 && n <= 65535
+}
+
+func normalizeForward(spec string) string {
+	return strings.Join(strings.Fields(spec), ":")
+}
+
+func checkForward(spec string, minParts, maxParts int) error {
+	parts := strings.Split(normalizeForward(spec), ":")
+	if len(parts) < minParts || len(parts) > maxParts {
+		return fmt.Errorf("%q is not a valid forward", spec)
+	}
+	if slices.Contains(parts, "") {
+		return fmt.Errorf("%q has an empty part", spec)
+	}
+	if !validPort(parts[len(parts)-1]) {
+		return fmt.Errorf("%q does not end in a port", spec)
+	}
+	return nil
+}
+
+func describeForward(spec string) string {
+	parts := strings.Split(normalizeForward(spec), ":")
+	switch len(parts) {
+	case 4:
+		return parts[0] + ":" + parts[1] + " -> " + parts[2] + ":" + parts[3]
+	case 3:
+		return "localhost:" + parts[0] + " -> " + parts[1] + ":" + parts[2]
+	}
+	return spec
+}
+
+func hasOption(opts map[string]string, name string) bool {
+	for k := range opts {
+		if strings.EqualFold(k, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func (sshPlugin) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
@@ -94,20 +156,46 @@ func (sshPlugin) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.P
 	}
 	forwards := f.Strings("forwards")
 	for _, fw := range forwards {
-		argv = append(argv, "-L", fw)
+		argv = append(argv, "-L", normalizeForward(fw))
 	}
-	tunnel := f.Bool("tunnel")
-	if tunnel && req.Action != "run" {
+	remote := f.Strings("remote_forwards")
+	for _, fw := range remote {
+		argv = append(argv, "-R", normalizeForward(fw))
+	}
+	dynamic := f.Strings("dynamic_forwards")
+	for _, fw := range dynamic {
+		argv = append(argv, "-D", normalizeForward(fw))
+	}
+	forwarding := len(forwards)+len(remote)+len(dynamic) > 0
+	tunnel := f.Bool("tunnel") && req.Action != "run"
+	if tunnel {
 		argv = append(argv, "-N")
-		if len(forwards) > 0 {
-			argv = append(argv, "-o", "ExitOnForwardFailure=yes")
-		}
+	}
+	if forwarding && !hasOption(opts, "ExitOnForwardFailure") {
+		argv = append(argv, "-o", "ExitOnForwardFailure=yes")
+	}
+	if tunnel && !hasOption(opts, "ServerAliveInterval") {
+		argv = append(argv, "-o", "ServerAliveInterval=30")
 	}
 	dest := f.String("host")
 	if user := f.String("user"); user != "" {
 		dest = user + "@" + dest
 	}
 	argv = append(argv, dest)
+	summary := "ssh " + dest
+	if tunnel {
+		var shown []string
+		for _, fw := range forwards {
+			shown = append(shown, describeForward(fw))
+		}
+		for _, fw := range remote {
+			shown = append(shown, "remote "+describeForward(fw))
+		}
+		for _, fw := range dynamic {
+			shown = append(shown, "socks "+normalizeForward(fw))
+		}
+		summary = "ssh tunnel via " + dest + ": " + strings.Join(shown, ", ") + " (Ctrl-C closes it)"
+	}
 	switch {
 	case req.Action == "run":
 		if len(req.Args) == 0 {
@@ -117,7 +205,7 @@ func (sshPlugin) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.P
 	case f.String("command") != "" && !tunnel:
 		argv = append(argv, "-t", f.String("command"))
 	}
-	return hopplugin.Plan{Kind: hopplugin.KindExec, Argv: argv, Summary: "ssh " + dest}, nil
+	return hopplugin.Plan{Kind: hopplugin.KindExec, Argv: argv, Summary: summary}, nil
 }
 
 //nolint:unparam // implements hopplugin.Checker
@@ -155,23 +243,74 @@ func (sshPlugin) Import(_ context.Context, req hopplugin.ImportRequest) (hopplug
 	}
 	var resp hopplugin.ImportResponse
 	for _, e := range entries {
-		if !have[e["name"].(string)] && !have[e["host"].(string)] {
+		_, local := e["forwards"]
+		_, remote := e["remote_forwards"]
+		_, dynamic := e["dynamic_forwards"]
+		forwarding := local || remote || dynamic
+		if !have[e["name"].(string)] && (forwarding || !have[e["host"].(string)]) {
 			resp.Targets = append(resp.Targets, e)
 		}
 	}
 	return resp, nil
 }
 
+var importedOptions = map[string]string{
+	"serveraliveinterval":   "ServerAliveInterval",
+	"serveralivecountmax":   "ServerAliveCountMax",
+	"exitonforwardfailure":  "ExitOnForwardFailure",
+	"stricthostkeychecking": "StrictHostKeyChecking",
+	"userknownhostsfile":    "UserKnownHostsFile",
+	"forwardagent":          "ForwardAgent",
+	"compression":           "Compression",
+	"loglevel":              "LogLevel",
+	"connecttimeout":        "ConnectTimeout",
+	"identitiesonly":        "IdentitiesOnly",
+}
+
+func appendValue(entry map[string]any, key, val string) {
+	list, _ := entry[key].([]string)
+	entry[key] = append(list, val)
+}
+
+func finishEntry(cur map[string]any, aliases []string, sessionNone bool) map[string]any {
+	name := cur["name"].(string)
+	if _, ok := cur["host"]; !ok {
+		cur["host"] = name
+	}
+	if len(aliases) > 1 {
+		cur["words"] = aliases[1:]
+	}
+	_, local := cur["forwards"]
+	_, remote := cur["remote_forwards"]
+	_, dynamic := cur["dynamic_forwards"]
+	forwarding := local || remote || dynamic
+	tunnel := forwarding && (sessionNone || strings.Contains(strings.ToLower(name), "tunnel"))
+	if tunnel {
+		cur["tunnel"] = true
+	}
+	if opts, ok := cur["options"].(map[string]string); ok {
+		if forwarding && strings.EqualFold(opts["ExitOnForwardFailure"], "yes") {
+			delete(opts, "ExitOnForwardFailure")
+		}
+		if tunnel && opts["ServerAliveInterval"] == "30" {
+			delete(opts, "ServerAliveInterval")
+		}
+		if len(opts) == 0 {
+			delete(cur, "options")
+		}
+	}
+	return cur
+}
+
 func parseSSHConfig(r io.Reader) ([]map[string]any, error) {
 	var out []map[string]any
 	var cur map[string]any
+	var aliases []string
+	sessionNone := false
 	flush := func() {
 		if cur != nil {
-			if _, ok := cur["host"]; !ok {
-				cur["host"] = cur["name"]
-			}
-			out = append(out, cur)
-			cur = nil
+			out = append(out, finishEntry(cur, aliases, sessionNone))
+			cur, aliases, sessionNone = nil, nil, false
 		}
 	}
 	sc := bufio.NewScanner(r)
@@ -188,32 +327,49 @@ func parseSSHConfig(r io.Reader) ([]map[string]any, error) {
 			continue
 		}
 		val = strings.Trim(strings.TrimSpace(val), `"`)
-		switch strings.ToLower(key) {
-		case "host":
+		lower := strings.ToLower(key)
+		if lower == "host" {
 			flush()
-			alias := strings.Fields(val)
-			if len(alias) > 0 && !strings.ContainsAny(alias[0], "*?!") {
-				cur = map[string]any{"name": alias[0]}
+			for _, a := range strings.Fields(val) {
+				if !strings.ContainsAny(a, "*?!") {
+					aliases = append(aliases, a)
+				}
 			}
+			if len(aliases) > 0 {
+				cur = map[string]any{"name": aliases[0]}
+			}
+			continue
+		}
+		if cur == nil {
+			continue
+		}
+		switch lower {
 		case "hostname":
-			if cur != nil {
-				cur["host"] = val
-			}
+			cur["host"] = val
 		case "user":
-			if cur != nil {
-				cur["user"] = val
-			}
+			cur["user"] = val
 		case "port":
-			if cur != nil {
-				cur["port"] = val
-			}
+			cur["port"] = val
 		case "identityfile":
-			if cur != nil {
-				cur["identity_file"] = val
-			}
+			cur["identity_file"] = val
 		case "proxyjump":
-			if cur != nil {
-				cur["jump"] = val
+			cur["jump"] = val
+		case "localforward":
+			appendValue(cur, "forwards", normalizeForward(val))
+		case "remoteforward":
+			appendValue(cur, "remote_forwards", normalizeForward(val))
+		case "dynamicforward":
+			appendValue(cur, "dynamic_forwards", normalizeForward(val))
+		case "sessiontype":
+			sessionNone = strings.EqualFold(val, "none")
+		default:
+			if canonical, ok := importedOptions[lower]; ok {
+				opts, _ := cur["options"].(map[string]string)
+				if opts == nil {
+					opts = map[string]string{}
+					cur["options"] = opts
+				}
+				opts[canonical] = val
 			}
 		}
 	}
