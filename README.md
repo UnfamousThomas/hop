@@ -191,7 +191,7 @@ One process per request; a failing request exits non-zero and explains itself on
 
 | Call | Request on stdin | Response on stdout |
 | --- | --- | --- |
-| `hop-foo info` | none | `Info`: name, fields (and which are required), `name_field`, `detail` template, `search_fields`, `env` it wants, actions, commands, `import` and `check` support, `protocol: 1` |
+| `hop-foo info` | none | `Info`: name, fields (and which are required), `name_field`, `color` (ANSI 0-255 or #rrggbb, for the picker), `detail` template, `search_fields`, `env` it wants, actions, commands, `import` and `check` support, `protocol: 1` |
 | `hop-foo validate` | `{targets: [...]}` | `{errors: [{target, message}]}` |
 | `hop-foo plan` | `{target, action, args, danger, shell, state_dir, env}` | `Plan`: `kind` (`exec`, `env` or `open`), `argv`/`env`/`dir`, `set_env`/`unset_env`, `url`, `files`, `summary` |
 | `hop-foo import` | `{args, existing, envs, aliases, env}` | `{targets: [config entries], notes}` |

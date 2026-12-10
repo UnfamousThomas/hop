@@ -33,6 +33,7 @@ func (sshPlugin) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "ssh",
 		Version:     "1.0.0",
+		Color:       "2",
 		Description: "Open an ssh session, or a port forward, to a host.",
 		Fields: []hopplugin.Field{
 			{Name: "host", Description: "host name or ssh alias", Required: true},

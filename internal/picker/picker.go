@@ -11,6 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/UnfamousThomas/hop/hopplugin"
 	"github.com/UnfamousThomas/hop/internal/config"
 )
 
@@ -22,6 +23,8 @@ type Options struct {
 	Search func(query string) []config.Target
 
 	Danger func(config.Target) bool
+
+	Colors map[string]string
 
 	In  io.Reader
 	Out io.Writer
@@ -49,7 +52,7 @@ type styles struct {
 
 var kindColors = map[string]string{"kube": "4", "ssh": "2", "exec": "3", "url": "5"}
 
-func newStyles(out io.Writer) styles {
+func newStyles(out io.Writer, colors map[string]string) styles {
 	r := lipgloss.NewRenderer(out)
 	return styles{
 		prompt: r.NewStyle().Foreground(lipgloss.Color("6")).Bold(true),
@@ -61,17 +64,23 @@ func newStyles(out io.Writer) styles {
 		danger: r.NewStyle().Foreground(lipgloss.Color("1")).Bold(true),
 		help:   r.NewStyle().Foreground(lipgloss.Color("8")).Italic(true),
 		kind: func(plugin string) lipgloss.Style {
-			color, ok := kindColors[plugin]
-			if !ok {
-				sum := 0
-				for _, c := range plugin {
-					sum += int(c)
-				}
-				color = []string{"1", "2", "3", "4", "5", "6"}[sum%6]
-			}
-			return r.NewStyle().Foreground(lipgloss.Color(color))
+			return r.NewStyle().Foreground(lipgloss.Color(KindColor(plugin, colors)))
 		},
 	}
+}
+
+func KindColor(plugin string, declared map[string]string) string {
+	if c := declared[plugin]; hopplugin.ValidColor(c) {
+		return c
+	}
+	if c, ok := kindColors[plugin]; ok {
+		return c
+	}
+	sum := 0
+	for _, c := range plugin {
+		sum += int(c)
+	}
+	return []string{"1", "2", "3", "4", "5", "6"}[sum%6]
 }
 
 type model struct {
@@ -85,7 +94,7 @@ type model struct {
 }
 
 func newModel(opts Options) model {
-	m := model{opts: opts, st: newStyles(opts.Out), query: opts.Query}
+	m := model{opts: opts, st: newStyles(opts.Out, opts.Colors), query: opts.Query}
 	m.refilter()
 	return m
 }

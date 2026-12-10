@@ -70,6 +70,20 @@ func (a *app) plugins() (*plugin.Registry, error) {
 	return a.reg, nil
 }
 
+func (a *app) pluginColors() map[string]string {
+	reg, err := a.plugins()
+	if err != nil {
+		return nil
+	}
+	colors := map[string]string{}
+	for _, info := range reg.All() {
+		if info.Color != "" {
+			colors[info.Name] = info.Color
+		}
+	}
+	return colors
+}
+
 func (a *app) load() (*config.Config, *history.Store, error) {
 	dir, err := config.Dir()
 	if err != nil {

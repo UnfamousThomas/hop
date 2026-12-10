@@ -48,6 +48,7 @@ func (*kubePlugin) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "kube",
 		Version:     "1.0.0",
+		Color:       "4",
 		Description: "Switch the kubectl context in the current shell, per terminal.",
 		Fields: []hopplugin.Field{
 			{Name: "context", Description: "kubeconfig context to select", Required: true},

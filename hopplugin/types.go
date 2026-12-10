@@ -3,9 +3,23 @@ package hopplugin
 import (
 	"context"
 	"io"
+	"strconv"
+	"strings"
 )
 
 const ProtocolVersion = 1
+
+func ValidColor(c string) bool {
+	if rest, ok := strings.CutPrefix(c, "#"); ok {
+		if len(rest) != 6 {
+			return false
+		}
+		_, err := strconv.ParseUint(rest, 16, 32)
+		return err == nil
+	}
+	n, err := strconv.Atoi(c)
+	return err == nil && n >= 0 && n <= 255
+}
 
 const (
 	KindExec = "exec"
@@ -46,6 +60,8 @@ type Info struct {
 	Name        string `json:"name"`
 	Version     string `json:"version,omitempty"`
 	Description string `json:"description,omitempty"`
+
+	Color string `json:"color,omitempty"`
 
 	Fields []Field `json:"fields,omitempty"`
 

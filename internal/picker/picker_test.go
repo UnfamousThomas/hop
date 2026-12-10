@@ -2,6 +2,7 @@ package picker
 
 import (
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,5 +64,24 @@ func TestViewMarksDanger(t *testing.T) {
 	v := testModel().View()
 	if !strings.Contains(v, "alpha-live") || !strings.Contains(v, "⚠") {
 		t.Errorf("view:\n%s", v)
+	}
+}
+
+func TestKindColor(t *testing.T) {
+	declared := map[string]string{"docker": "#00aaff", "bad": "red", "kube": "13"}
+	tests := []struct{ plugin, want string }{
+		{"docker", "#00aaff"},
+		{"kube", "13"},
+		{"ssh", "2"},
+		{"bad", KindColor("bad", nil)},
+		{"newplugin", KindColor("newplugin", nil)},
+	}
+	for _, tc := range tests {
+		if got := KindColor(tc.plugin, declared); got != tc.want {
+			t.Errorf("KindColor(%q) = %q, want %q", tc.plugin, got, tc.want)
+		}
+	}
+	if got := KindColor("newplugin", nil); !slices.Contains([]string{"1", "2", "3", "4", "5", "6"}, got) {
+		t.Errorf("the fallback colour must be one of the six basic ANSI colours, got %q", got)
 	}
 }

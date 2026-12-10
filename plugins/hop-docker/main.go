@@ -18,6 +18,7 @@ func (dockerPlugin) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "docker",
 		Version:     "0.1.0",
+		Color:       "6",
 		Description: "Open a shell in, or follow the logs of, a docker container.",
 		Fields: []hopplugin.Field{
 			{Name: "container", Description: "container name or id", Required: true},

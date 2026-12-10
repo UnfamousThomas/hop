@@ -111,3 +111,14 @@ func TestFields(t *testing.T) {
 		t.Error("Bool broken")
 	}
 }
+
+func TestValidColor(t *testing.T) {
+	for c, want := range map[string]bool{
+		"0": true, "4": true, "255": true, "256": false, "-1": false, "": false,
+		"#00aaff": true, "#00AAFF": true, "#0af": false, "#00aaffgg": false, "#gggggg": false, "blue": false,
+	} {
+		if got := ValidColor(c); got != want {
+			t.Errorf("ValidColor(%q) = %v, want %v", c, got, want)
+		}
+	}
+}

@@ -17,6 +17,7 @@ type Exec struct{}
 func (Exec) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "exec",
+		Color:       "3",
 		Description: "Run any local command.",
 		Fields: []hopplugin.Field{
 			{Name: "command", Description: "program and arguments as a list"},
@@ -70,6 +71,7 @@ type URL struct{}
 func (URL) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "url",
+		Color:       "5",
 		Description: "Open a web page in the browser.",
 		Fields:      []hopplugin.Field{{Name: "url", Description: "http(s) address", Required: true}},
 		Detail:      "{url}",

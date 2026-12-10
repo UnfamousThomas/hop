@@ -92,6 +92,7 @@ func (a *app) resolve(cfg *config.Config, hist *history.Store, words []string, o
 				return out
 			},
 			Danger: cfg.IsDanger,
+			Colors: a.pluginColors(),
 			In:     a.streams.In,
 			Out:    a.streams.Err,
 		})
