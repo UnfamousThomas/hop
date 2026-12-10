@@ -124,8 +124,11 @@ On a target:
 | `exec` (built in) | run any local command | `run` |
 | `url` (built in) | open a web page | `open` |
 
+**ssh tunnels.** A target with `tunnel: true` only forwards ports (`-N`) and stays open until you press Ctrl-C. Forwards are plain lists: `forwards` (local, `-L`), `remote_forwards` (`-R`) and `dynamic_forwards` (SOCKS, `-D`), each as `[bind:]port:host:port` (a space instead of the colon, as in ssh config, works too). hop adds `ExitOnForwardFailure=yes` whenever there are forwards and `ServerAliveInterval=30` for tunnels, unless you set them under `options`. `hop import ssh` reads `LocalForward`, `RemoteForward`, `DynamicForward`, `SessionType none` and the usual keep-alive options from your ssh config, so existing tunnel hosts become tunnel targets.
+
 ```sh
 hop plugin list                  # built-in and installed plugins
+hop plugin available             # first-party plugins you can install, and which are installed already
 hop plugin info ssh              # fields, actions, commands, import arguments
 hop plugin install kube ssh      # first-party plugins from github.com/UnfamousThomas/hop/plugins/hop-<name>
 hop plugin install docker        # first-party plugin from github.com/UnfamousThomas/hop/plugins/hop-docker
