@@ -126,6 +126,7 @@ On a target:
 
 ```sh
 hop plugin list                  # built-in and installed plugins
+hop plugin available             # first-party plugins you can install, and which are installed already
 hop plugin info ssh              # fields, actions, commands, import arguments
 hop plugin install kube ssh      # first-party plugins from github.com/UnfamousThomas/hop/plugins/hop-<name>
 hop plugin install docker        # first-party plugin from github.com/UnfamousThomas/hop/plugins/hop-docker

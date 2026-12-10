@@ -108,10 +108,11 @@ func (a *app) setupPlugins(ctx context.Context, names []string) error {
 			}
 		}
 		if len(offered) == 0 {
+			fmt.Fprintln(a.streams.Err, "all first-party plugins are installed ("+officialNames()+")")
 			return nil
 		}
 		if !a.interactive() {
-			fmt.Fprintln(a.streams.Err, "plugins add the kinds of targets hop can reach:", a.errSt.bold.Render("hop plugin install "+strings.Join(a.missingOfficials(reg, true), " ")))
+			fmt.Fprintln(a.streams.Err, "plugins add the kinds of targets hop can reach:", a.errSt.bold.Render("hop plugin install "+strings.Join(a.missingOfficials(reg, false), " ")))
 			return nil
 		}
 		fmt.Fprintln(a.streams.Err, "\nPlugins add the kinds of targets hop can reach (they are built with Go).")
