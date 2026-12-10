@@ -47,7 +47,7 @@ func TestIntegrationHintDependsOnTheStartupFile(t *testing.T) {
 	if err := os.WriteFile(rc, []byte("# >>> hop shell integration >>>\nx\n# <<< hop shell integration <<<\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.integrationHint(); !strings.Contains(got, "source ") || !strings.Contains(got, "new terminal") {
+	if got := a.integrationHint(); !strings.Contains(got, reloadHint(shell.DetectLogin(os.Getenv), rc)) || !strings.Contains(got, "new terminal") {
 		t.Errorf("installed: %q", got)
 	}
 }

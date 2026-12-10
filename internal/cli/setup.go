@@ -101,22 +101,21 @@ func (a *app) setupPlugins(ctx context.Context, names []string) error {
 	}
 	if len(names) == 0 {
 		installed := reg.Installed()
-		var offered []plugin.Official
-		for _, o := range plugin.Officials {
-			if !slices.Contains(installed, o.Name) {
-				offered = append(offered, o)
-			}
-		}
-		if len(offered) == 0 {
-			return nil
-		}
 		if !a.interactive() {
-			fmt.Fprintln(a.streams.Err, "plugins add the kinds of targets hop can reach:", a.errSt.bold.Render("hop plugin install "+strings.Join(a.missingOfficials(reg, true), " ")))
+			if missing := a.missingOfficials(reg, false); len(missing) > 0 {
+				fmt.Fprintln(a.streams.Err, "plugins add the kinds of targets hop can reach:", a.errSt.bold.Render("hop plugin install "+strings.Join(missing, " ")))
+			}
 			return nil
 		}
 		fmt.Fprintln(a.streams.Err, "\nPlugins add the kinds of targets hop can reach (they are built with Go).")
-		for _, o := range offered {
-			if a.ask(fmt.Sprintf("Install the %s plugin? %s.", a.errSt.bold.Render(o.Name), o.Description), o.Recommended) {
+		for _, o := range plugin.Officials {
+			question := fmt.Sprintf("Install the %s plugin? %s.", a.errSt.bold.Render(o.Name), o.Description)
+			def := o.Recommended
+			if slices.Contains(installed, o.Name) {
+				question = fmt.Sprintf("The %s plugin is installed. Update it?", a.errSt.bold.Render(o.Name))
+				def = false
+			}
+			if a.ask(question, def) {
 				names = append(names, o.Name)
 			}
 		}
