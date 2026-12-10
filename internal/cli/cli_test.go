@@ -188,6 +188,22 @@ func TestPluginListAndInfo(t *testing.T) {
 	}
 }
 
+func TestPluginAvailableListsFirstPartyPlugins(t *testing.T) {
+	setup(t)
+	code, out, _ := hop(t, "plugin", "available")
+	if code != 0 {
+		t.Fatalf("code %d", code)
+	}
+	for _, want := range []string{"kube       installed", "ssh        installed", "docker     available"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if _, list, errs := hop(t, "plugin", "list"); strings.Contains(list+errs, "not installed") {
+		t.Errorf("plugin list must not advertise plugins:\n%s%s", list, errs)
+	}
+}
+
 func TestPluginInstallNeedsConfirmation(t *testing.T) {
 	setup(t)
 	code, _, errs := hop(t, "plugin", "install", "docker")

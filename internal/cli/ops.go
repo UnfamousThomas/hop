@@ -291,12 +291,31 @@ func (a *app) pluginCommand() *cobra.Command {
 				}
 				fmt.Fprintf(a.streams.Out, "%-10s %-9s %-8s %s\n", info.Name, kind, info.Version, info.Description)
 				if len(caps) > 0 {
-					fmt.Fprintf(a.streams.Out, "%-10s %s\n", "", a.outSt.dim.Render("can: "+strings.Join(caps, ", ")))
+					fmt.Fprintf(a.streams.Out, "%-10s %s\n", "", a.outSt.dim.Render("supports: "+strings.Join(caps, ", ")))
 				}
 			}
-			if missing := a.missingOfficials(reg, false); len(missing) > 0 {
-				fmt.Fprintln(a.streams.Err, a.errSt.dim.Render("not installed: "+strings.Join(missing, ", ")+" (hop plugin install <name>)"))
+			return nil
+		},
+	})
+
+	c.AddCommand(&cobra.Command{
+		Use:   "available",
+		Short: "List the first-party plugins you can install",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			reg, err := a.plugins()
+			if err != nil {
+				return err
 			}
+			installed := reg.Installed()
+			for _, o := range plugin.Officials {
+				state := "available"
+				if slices.Contains(installed, o.Name) {
+					state = "installed"
+				}
+				fmt.Fprintf(a.streams.Out, "%-10s %-10s %s\n", o.Name, state, o.Description)
+			}
+			fmt.Fprintln(a.streams.Err, a.errSt.dim.Render("install with: hop plugin install <name>..."))
 			return nil
 		},
 	})
