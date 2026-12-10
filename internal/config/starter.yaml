@@ -1,0 +1,73 @@
+# hop configuration. Full reference: README.md
+
+# Words you can type instead of the real value. The key is the canonical word.
+aliases:
+  live: [prod, production, l]
+  dev: [d]
+  test: [t]
+  billing: [bill]
+
+# Targets matching a selector here are shown in red and ask for confirmation.
+# Without this block, env=live|prod|production counts as dangerous.
+safety:
+  danger:
+    - env: live
+  confirm: true
+
+# Values merged into every ssh target.
+defaults:
+  ssh:
+    user: alice
+    identity_file: ~/.ssh/id_ed25519
+    jump: bastion.example.com
+
+targets:
+  # A matrix expands to every combination: 2 sites x 2 apps x 3 envs, minus the
+  # excluded ones. Quote values that start with { (YAML); ${var} also works.
+  - type: kube
+    name: "{site}-{app}-{env}"
+    matrix:
+      site: [east, west]
+      app: [billing, orders]
+      env: [dev, test, live]
+    exclude:
+      - {site: west, env: test}
+    kube:
+      context: "{site}-{app}-{env}"
+
+  # Irregular host names: list them as rows. Variables starting with _ are only
+  # for templating; every other variable becomes a searchable tag.
+  - type: ssh
+    name: "payments-redis-{env}-{n}"
+    tags: {app: payments, role: redis}
+    rows:
+      - {env: dev, n: 1, _host: cabernet1.example.com}
+      - {env: dev, n: 2, _host: sauvignon2.example.com}
+      - {env: live, n: 1, _host: barolo1.example.com}
+    ssh:
+      host: "{_host}"
+
+  # An ssh port forward; it stays open until you stop it.
+  - type: ssh
+    name: payments-db-live-tunnel
+    tags: {app: payments, role: database, env: live}
+    words: [tunnel]
+    ssh:
+      host: bastion.example.com
+      jump: none
+      tunnel: true
+      forwards: ["127.0.0.1:15432:db.payments.example.com:5432"]
+
+  # Any local command.
+  - type: exec
+    name: payments-psql-live
+    tags: {app: payments, env: live}
+    words: [psql, database]
+    exec:
+      command: [psql, "-h", "127.0.0.1", "-p", "15432", payments]
+
+  - type: url
+    name: "grafana-{env}"
+    matrix:
+      env: [dev, live]
+    url: "https://grafana-{env}.example.com"
