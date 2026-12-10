@@ -102,6 +102,66 @@ kube:
 	}
 }
 
+func TestItemsAreNumberedAndGrouped(t *testing.T) {
+	c := mustBuild(t, `
+ssh:
+  targets:
+    - host: "{item}"
+      items:
+        - a.example.com
+        - b.example.com
+
+    - name: "db-{group}-{n}"
+      host: "{item}"
+      env: "{group}"
+      role: db
+      items:
+        live:
+          - l1.example.com
+          - l2.example.com
+        dev:
+          - d1.example.com
+`)
+	want := []string{"a.example.com", "b.example.com", "db-dev-1", "db-live-1", "db-live-2"}
+	if got := names(c); !slices.Equal(got, want) {
+		t.Fatalf("names = %v, want %v", got, want)
+	}
+	tgt, _ := c.Find("db-live-2")
+	if tgt.Fields["host"] != "l2.example.com" || tgt.Tags["env"] != "live" || tgt.Tags["n"] != "2" || tgt.Tags["role"] != "db" {
+		t.Errorf("target = %+v", tgt)
+	}
+	for _, k := range []string{"item", "group"} {
+		if _, leaked := tgt.Tags[k]; leaked {
+			t.Errorf("%s must not become a tag: %v", k, tgt.Tags)
+		}
+	}
+}
+
+func TestItemsCombineWithRowsAndErrors(t *testing.T) {
+	c := mustBuild(t, `
+ssh:
+  targets:
+    - name: "{site}-{n}"
+      host: "{item}.{site}.example.com"
+      rows:
+        - {site: east}
+        - {site: west, n: 9}
+      items: [a]
+`)
+	if got := names(c); !slices.Equal(got, []string{"east-1", "west-9"}) {
+		t.Errorf("names = %v (a row's own n wins)", got)
+	}
+	for name, doc := range map[string]string{
+		"items not a list":  "ssh:\n  targets:\n    - {host: h, items: nope}",
+		"group not a list":  "ssh:\n  targets:\n    - {host: h, items: {live: nope}}",
+		"item not a scalar": "ssh:\n  targets:\n    - {host: h, items: [[a]]}",
+	} {
+		if _, err := build(t, doc); err == nil || !strings.Contains(err.Error(), "items") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
 func TestFreeKeysAreTagsAndFieldsStayFields(t *testing.T) {
 	c := mustBuild(t, `
 ssh:
@@ -268,7 +328,7 @@ func TestStarterConfigIsValid(t *testing.T) {
 		"kube": testReg["kube"], "ssh": testReg["ssh"], "url": testReg["url"],
 		"exec": {Name: "exec", Fields: []hopplugin.Field{{Name: "command"}, {Name: "shell"}}},
 	}
-	d, err := Parse([]byte(Starter))
+	d, err := Parse([]byte(Starter([]string{"kube", "ssh", "exec", "url"})))
 	if err != nil {
 		t.Fatal(err)
 	}

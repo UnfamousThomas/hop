@@ -19,6 +19,11 @@ const (
 	keyMatrix  = "matrix"
 	keyRows    = "rows"
 	keyExclude = "exclude"
+	keyItems   = "items"
+
+	varItem  = "item"
+	varGroup = "group"
+	varN     = "n"
 )
 
 type renderer struct {
@@ -139,6 +144,48 @@ func toMatrix(v any) (map[string][]string, error) {
 	return out, nil
 }
 
+func toItems(v any) ([]map[string]string, error) {
+	switch x := v.(type) {
+	case nil:
+		return nil, nil
+	case []any:
+		return numbered(x, nil)
+	case map[string]any:
+		var out []map[string]string
+		for _, group := range slices.Sorted(maps.Keys(x)) {
+			list, ok := x[group].([]any)
+			if !ok {
+				return nil, fmt.Errorf("items: %q must be a list of plain values", group)
+			}
+			sets, err := numbered(list, map[string]string{varGroup: group})
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, sets...)
+		}
+		return out, nil
+	}
+	return nil, fmt.Errorf("items must be a list, or a mapping of group names to lists")
+}
+
+func numbered(list []any, base map[string]string) ([]map[string]string, error) {
+	out := make([]map[string]string, 0, len(list))
+	for i, v := range list {
+		s, ok := scalar(v)
+		if !ok {
+			return nil, fmt.Errorf("items must be plain values, got %v", v)
+		}
+		set := maps.Clone(base)
+		if set == nil {
+			set = map[string]string{}
+		}
+		set[varItem] = s
+		set[varN] = fmt.Sprint(i + 1)
+		out = append(out, set)
+	}
+	return out, nil
+}
+
 func cartesian(matrix map[string][]string) []map[string]string {
 	combos := []map[string]string{{}}
 	for _, k := range slices.Sorted(maps.Keys(matrix)) {
@@ -193,10 +240,18 @@ func expandEntry(entry, defaults map[string]any, info hopplugin.Info, source str
 	take := func(k string) any { v := raw[k]; delete(raw, k); return v }
 	nameV, wordsV, dangerV := take(keyName), take(keyWords), take(keyDanger)
 	matrixV, rowsV, excludeV := take(keyMatrix), take(keyRows), take(keyExclude)
+	itemsV := take(keyItems)
 
 	matrix, err := toMatrix(matrixV)
 	if err != nil {
 		return nil, err
+	}
+	items, err := toItems(itemsV)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		items = []map[string]string{{}}
 	}
 	rows, err := toVarsList(rowsV, "rows")
 	if err != nil {
@@ -220,19 +275,22 @@ func expandEntry(entry, defaults map[string]any, info hopplugin.Info, source str
 
 	var out []Target
 	for _, row := range rows {
-		for _, combo := range cartesian(matrix) {
-			vars := maps.Clone(row)
-			maps.Copy(vars, combo)
-			if excluded(exclude, vars) {
-				continue
+		for _, item := range items {
+			for _, combo := range cartesian(matrix) {
+				vars := maps.Clone(item)
+				maps.Copy(vars, row)
+				maps.Copy(vars, combo)
+				if excluded(exclude, vars) {
+					continue
+				}
+				t, err := renderTarget(raw, defaults, nameV, wordsV, vars, info)
+				if err != nil {
+					return nil, err
+				}
+				t.Danger = danger
+				t.Source = source
+				out = append(out, t)
 			}
-			t, err := renderTarget(raw, defaults, nameV, wordsV, vars, info)
-			if err != nil {
-				return nil, err
-			}
-			t.Danger = danger
-			t.Source = source
-			out = append(out, t)
 		}
 	}
 	return out, nil
@@ -280,7 +338,7 @@ func renderTarget(raw, defaults map[string]any, nameV, wordsV any, vars map[stri
 		t.Tags[k] = s
 	}
 	for k, v := range vars {
-		if strings.HasPrefix(k, "_") || k == "name" {
+		if strings.HasPrefix(k, "_") || k == "name" || k == varItem || k == varGroup {
 			continue
 		}
 		if _, ok := t.Tags[k]; !ok {

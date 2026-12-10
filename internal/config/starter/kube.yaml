@@ -1,0 +1,14 @@
+
+kube:
+  targets:
+    # A matrix expands to every combination (2 x 2 x 3 = 12 here, minus
+    # `exclude`). Quote values that start with { (YAML); ${var} also works.
+    - name: "{site}-{app}-{env}"
+      context: "{site}-{app}-{env}"
+      matrix:
+        site: [east, west]
+        app: [example-api, example-web]
+        env: [dev, test, live]
+      exclude:
+        - site: west
+          env: test

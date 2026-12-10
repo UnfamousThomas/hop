@@ -1,4 +1,4 @@
-package builtin
+package main
 
 import (
 	"cmp"
@@ -14,22 +14,40 @@ import (
 	"github.com/UnfamousThomas/hop/internal/kubecfg"
 )
 
-type Kube struct {
+type kubePlugin struct {
 	Load func(paths ...string) (*kubecfg.Config, error)
 }
 
-func NewKube() *Kube { return &Kube{} }
+func main() { hopplugin.Serve(&kubePlugin{}) }
 
-func (k *Kube) load(paths ...string) (*kubecfg.Config, error) {
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func safeFileName(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+			return r
+		}
+		return '_'
+	}, s)
+}
+
+func (k *kubePlugin) load(paths ...string) (*kubecfg.Config, error) {
 	if k.Load != nil {
 		return k.Load(paths...)
 	}
 	return kubecfg.Load(paths...)
 }
 
-func (*Kube) Info() hopplugin.Info {
+func (*kubePlugin) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "kube",
+		Version:     "1.0.0",
 		Description: "Switch the kubectl context in the current shell, per terminal.",
 		Fields: []hopplugin.Field{
 			{Name: "context", Description: "kubeconfig context to select", Required: true},
@@ -51,7 +69,7 @@ func (*Kube) Info() hopplugin.Info {
 	}
 }
 
-func (*Kube) Validate(context.Context, hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
+func (*kubePlugin) Validate(context.Context, hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
 	return hopplugin.ValidateResponse{}, nil
 }
 
@@ -59,7 +77,7 @@ func kubePaths(env map[string]string) []string {
 	return kubecfg.Paths(cmp.Or(env["HOP_ORIG_KUBECONFIG"], env["KUBECONFIG"]))
 }
 
-func (k *Kube) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
+func (k *kubePlugin) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
 	f := hopplugin.Fields(req.Target.Fields)
 	name, ns := f.String("context"), f.String("namespace")
 
@@ -97,7 +115,7 @@ func (k *Kube) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Pla
 	}, nil
 }
 
-func (k *Kube) Import(_ context.Context, req hopplugin.ImportRequest) (hopplugin.ImportResponse, error) {
+func (k *kubePlugin) Import(_ context.Context, req hopplugin.ImportRequest) (hopplugin.ImportResponse, error) {
 	var paths []string
 	if p := req.Args["kubeconfig"]; p != "" {
 		paths = []string{p}
@@ -136,7 +154,8 @@ func (k *Kube) Import(_ context.Context, req hopplugin.ImportRequest) (hopplugin
 	return resp, nil
 }
 
-func (k *Kube) Check(_ context.Context, req hopplugin.CheckRequest) (hopplugin.CheckResponse, error) {
+//nolint:unparam // implements hopplugin.Checker
+func (k *kubePlugin) Check(_ context.Context, req hopplugin.CheckRequest) (hopplugin.CheckResponse, error) {
 	kc, err := k.load(kubePaths(req.Env)...)
 	if err != nil {
 		return hopplugin.CheckResponse{Findings: []hopplugin.Finding{

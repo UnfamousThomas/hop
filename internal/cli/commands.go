@@ -313,7 +313,15 @@ func (a *app) configCommand() *cobra.Command {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				return err
 			}
-			content := config.Starter
+			reg, err := a.plugins()
+			if err != nil {
+				return err
+			}
+			var have []string
+			for _, info := range reg.All() {
+				have = append(have, info.Name)
+			}
+			content := config.Starter(have)
 			if empty {
 				content = "aliases: {}\n"
 			}
@@ -321,6 +329,10 @@ func (a *app) configCommand() *cobra.Command {
 				return err
 			}
 			fmt.Fprintln(a.streams.Err, "wrote", path)
+			if missing := a.missingOfficials(reg, true); len(missing) > 0 && !empty {
+				fmt.Fprintf(a.streams.Err, "no %s plugin yet: `hop plugin install %s`, then `hop config init --force` adds their examples\n",
+					strings.Join(missing, "/"), strings.Join(missing, " "))
+			}
 			return nil
 		},
 	}

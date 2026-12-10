@@ -1,0 +1,48 @@
+
+ssh:
+  defaults:
+    user: alice
+    identity_file: ~/.ssh/id_ed25519
+    jump: jumphost.example.com
+  targets:
+    # `items` lists hosts: {item} is the host, {n} its number (1, 2, ...).
+    # The other keys are tags shared by all of them.
+    - name: "example-redis-dev-{n}"
+      host: "{item}"
+      app: example-api
+      role: redis
+      env: dev
+      items:
+        - cabernet1.example.com
+        - sauvignon2.example.com
+
+    # Items under a name are a group: its name is {group}, numbering restarts.
+    - name: "example-db-{group}-{n}"
+      host: "{item}"
+      app: example-api
+      role: database
+      env: "{group}"
+      items:
+        test:
+          - tdb1.example.com
+        live:
+          - db1.example.com
+          - db2.example.com
+
+    - name: jumphost
+      host: jumphost.example.com
+      jump: none
+      role: jump
+      words: [gateway]
+
+    # A port forward that stays open until you stop it.
+    - name: example-db-live-tunnel
+      host: jumphost.example.com
+      jump: none
+      tunnel: true
+      forwards:
+        - 127.0.0.1:15432:db.example.com:5432
+      app: example-api
+      role: database
+      env: live
+      words: [tunnel]

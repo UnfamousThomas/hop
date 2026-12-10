@@ -1,4 +1,4 @@
-package builtin
+package main
 
 import (
 	"bufio"
@@ -16,11 +16,23 @@ import (
 	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
-type SSH struct{}
+type sshPlugin struct{}
 
-func (SSH) Info() hopplugin.Info {
+func main() { hopplugin.Serve(sshPlugin{}) }
+
+func expandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, p[1:])
+		}
+	}
+	return p
+}
+
+func (sshPlugin) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "ssh",
+		Version:     "1.0.0",
 		Description: "Open an ssh session, or a port forward, to a host.",
 		Fields: []hopplugin.Field{
 			{Name: "host", Description: "host name or ssh alias", Required: true},
@@ -48,7 +60,7 @@ func (SSH) Info() hopplugin.Info {
 	}
 }
 
-func (SSH) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
+func (sshPlugin) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugin.ValidateResponse, error) {
 	var resp hopplugin.ValidateResponse
 	for _, t := range req.Targets {
 		if p := hopplugin.Fields(t.Fields).String("port"); p != "" {
@@ -60,7 +72,7 @@ func (SSH) Validate(_ context.Context, req hopplugin.ValidateRequest) (hopplugin
 	return resp, nil
 }
 
-func (SSH) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
+func (sshPlugin) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
 	f := hopplugin.Fields(req.Target.Fields)
 	argv := []string{"ssh"}
 	switch jump := f.String("jump"); jump {
@@ -108,7 +120,8 @@ func (SSH) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, e
 	return hopplugin.Plan{Kind: hopplugin.KindExec, Argv: argv, Summary: "ssh " + dest}, nil
 }
 
-func (SSH) Check(context.Context, hopplugin.CheckRequest) (hopplugin.CheckResponse, error) {
+//nolint:unparam // implements hopplugin.Checker
+func (sshPlugin) Check(context.Context, hopplugin.CheckRequest) (hopplugin.CheckResponse, error) {
 	if _, err := exec.LookPath("ssh"); err != nil {
 		return hopplugin.CheckResponse{Findings: []hopplugin.Finding{
 			{Level: hopplugin.LevelWarn, Subject: "ssh", Message: "not found in PATH, but ssh targets are configured"},
@@ -117,7 +130,7 @@ func (SSH) Check(context.Context, hopplugin.CheckRequest) (hopplugin.CheckRespon
 	return hopplugin.CheckResponse{}, nil
 }
 
-func (SSH) Import(_ context.Context, req hopplugin.ImportRequest) (hopplugin.ImportResponse, error) {
+func (sshPlugin) Import(_ context.Context, req hopplugin.ImportRequest) (hopplugin.ImportResponse, error) {
 	path := req.Args["file"]
 	if path == "" {
 		home, err := os.UserHomeDir()

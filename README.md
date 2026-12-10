@@ -19,10 +19,12 @@ hop never rewrites your kubeconfig and never copies credentials. Switching a kub
 
 ```sh
 go install github.com/UnfamousThomas/hop/cmd/hop@latest   # or: make install
-hop setup              # shell integration, see below
+hop setup              # shell integration, and which plugins to install
 ```
 
-`hop setup` adds a marked block to `~/.bashrc`, `~/.zshrc` or your PowerShell profile that defines a `hop` function (it is what lets hop change your current shell) and tab completion of the words that still narrow the result. It is idempotent; `hop setup --dry-run` shows the block and `hop setup --uninstall` removes it. By hand:
+Prebuilt archives for each release (hop and the first-party plugins) are on the releases page; with those, `hop plugin install ./plugins/hop-kube` installs a plugin from the program. `hop plugin install` otherwise builds from source and needs Go.
+
+`hop setup` adds a marked block to `~/.bashrc`, `~/.zshrc` or your PowerShell profile that defines a `hop` function (it is what lets hop change your current shell) and tab completion of the words that still narrow the result. Then it asks which first-party plugins (`kube`, `ssh`, `docker`) to install; `--plugins kube,ssh` installs them without asking and `--no-plugins` skips the step. It is idempotent; `hop setup --dry-run` shows the block and `hop setup --uninstall` removes it. By hand:
 
 ```sh
 eval "$(hop init bash)"                           # ~/.bashrc; zsh: hop init zsh, after compinit
@@ -32,7 +34,7 @@ hop init pwsh | Out-String | Invoke-Expression    # PowerShell profile
 ## Configure
 
 ```sh
-hop config init          # example config (--empty for a blank one)
+hop config init          # example config for the installed plugins (--empty for a blank one)
 hop config edit
 hop import kube          # propose targets for your kubeconfig contexts
 hop import ssh           # ... or for the hosts in ~/.ssh/config
@@ -70,18 +72,32 @@ ssh:
     user: alice
     jump: jumphost.example.com
   targets:
-    # irregular host names: list them as rows
-    - name: "example-redis-{env}-{n}"
-      host: "{_host}"
+    # `items` lists hosts: {item} is the host, {n} its number (1, 2, ...)
+    - name: "example-redis-dev-{n}"
+      host: "{item}"
       role: redis
-      rows:
-        - {env: dev, n: 1, _host: cabernet1.example.com}
-        - {env: dev, n: 2, _host: sauvignon2.example.com}
+      env: dev
+      items:
+        - cabernet1.example.com
+        - sauvignon2.example.com
 
-    # a port forward that stays open until you stop it
-    - name: example-db-live-tunnel
-      host: jumphost.example.com
-      jump: none
+    # items under a name are a group: the name is {group}, numbering restarts
+    - name: "example-db-{group}-{n}"
+      host: "{item}"
+      role: database
+      env: "{group}"
+      items:
+        test:
+          - tdb1.example.com
+        live:
+          - db1.example.com
+          - db2.example.com
+
+    # a port forward that stays open until yo, `items` and `exclude` belong to hop. `name` defaults to the plugin's name field (the ssh `host`, the kube `context`).
+- The plugin's own **fields** (`hop plugin info <name>` lists them) configure it: `host`, `jump`, `context`, ...
+- **Every other key is a tag** (`env`, `app`, `role`, ...): searchable, used by `safety` selectors, shown in lists. A key that is neither a field nor a plain value is an error, so typos in nested settings do not go unnoticed.
+- One entry becomes several targets: `matrix` (every combination of lists), `rows` (a list of mappings, for values that do not follow a pattern) and `items` (a list of plain values, or a mapping of group names to lists). `items` gives `{item}` and its number `{n}`, and for a mapping the group name as `{group}`. They multiply with each other and `exclude` removes combinations.
+- Variables become tags, except `item`, `group` and
       tunnel: true
       forwards:
         - 127.0.0.1:15432:db.example.com:5432
@@ -98,19 +114,20 @@ On a target:
 - A target is searchable by its name, plugin, tags, `words` and the plugin's search fields (the ssh host, ...); compound values also match by their parts (`cabernet1` matches `cabernet` and `1`). Matching is exact, then prefix (2+ letters), then substring (3+ letters); words in the target's name count slightly more than words in its tags; a single letter only matches exactly or via an alias.
 
 ## Plugins
-
-Every kind of target is a plugin. Four are built in:
+`exec` and `url` are built in; `kube`, `ssh` and `docker` are first-party plugins that live in this repository and are installed with `hop setup` or `hop plugin install`:
 
 | Plugin | What it does | Actions |
 | --- | --- | --- |
 | `kube` | select a kubectl context in this shell | `use` (default), `kubectl` (run kubectl against it without switching) |
 | `ssh` | ssh session or port forward; hop builds the arguments, so jump hosts, keys and options come from the config | `connect` (default), `run` (remote command after `--`) |
-| `exec` | run any local command | `run` |
-| `url` | open a web page | `open` |
+| `docker` | shell in a container, or follow its logs | `exec` (default), `logs` |
+| `exec` (built in) | run any local command | `run` |
+| `url` (built in) | open a web page | `open` |
 
 ```sh
 hop plugin list                  # built-in and installed plugins
 hop plugin info ssh              # fields, actions, commands, import arguments
+hop plugin install kube ssh      # first-party plugins from github.com/UnfamousThomas/hop/plugins/hop-<name>
 hop plugin install docker        # first-party plugin from github.com/UnfamousThomas/hop/plugins/hop-docker
 hop plugin install github.com/someone/hop-foo@v1.2.0   # any Go package named hop-<name> (needs Go)
 hop plugin install ./hop-foo     # a directory (built with go build) or a program
@@ -209,9 +226,13 @@ Exit codes: 0 ok, 1 error, 2 ambiguous without a terminal, 130 cancelled; comman
 ## Development
 
 ```sh
-make check      # vet, race tests, gofmt
+make e2e        # builds hop and the plugins and uses them for real
 make lint       # golangci-lint
+make vuln       # govulncheck
 make build      # bin/hop
 ```
 
+CI runs build, vet, race tests (unit, plugin and end-to-end) on Linux, macOS and Windows, a `go mod tidy` check, cross-compilation of hop and every plugin, golangci-lint and govulncheck. Pushing a `v*` tag builds archives for linux, macOS and windows (amd64, arm64) with checksums and creates a GitHub release.
+
+Layout: `hopplugin` (public SDK and wire protocol), `plugins/` (first-party plugins: `hop-kube`, `hop-ssh`, `hop-docker`), `e2e` (tests that run the built binary), and under `internal/`: `config` (sections, templates, starter files), `match` (words to targets), `plugin` (registry, external plugins, install), `builtin` (
 Layout: `hopplugin` (public SDK and wire protocol), `plugins/` (first-party plugins), and under `internal/`: `config` (sections, templates), `match` (words to targets), `plugin` (registry, external plugins, install), `builtin` (kube, ssh, exec, url), `action` (checks a plan and runs it), `doctor`, `importer`, `kubecfg`, `history`, `picker` (bubbletea), `shell`, `cli` (cobra).

@@ -22,14 +22,82 @@ import (
 	"github.com/UnfamousThomas/hop/internal/plugin"
 )
 
-func (a *app) askYesNo(prompt string) bool {
+func (a *app) askYesNo(prompt string) bool { return a.ask(prompt, false) }
+
+func (a *app) ask(prompt string, def bool) bool {
 	if !isTTY(a.streams.In) {
 		return false
 	}
-	fmt.Fprint(a.streams.Err, prompt+" [y/N] ")
-	line, _ := bufio.NewReader(a.streams.In).ReadString('\n')
-	ans := strings.ToLower(strings.TrimSpace(line))
-	return ans == "y" || ans == "yes"
+	if a.stdin == nil {
+		a.stdin = bufio.NewReader(a.streams.In)
+	}
+	hint := "[y/N]"
+	if def {
+		hint = "[Y/n]"
+	}
+	fmt.Fprint(a.streams.Err, prompt+" "+hint+" ")
+	line, _ := a.stdin.ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "":
+		return def
+	case "y", "yes":
+		return true
+	}
+	return false
+}
+
+func officialNames() string {
+	names := make([]string, 0, len(plugin.Officials))
+	for _, o := range plugin.Officials {
+		names = append(names, o.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
+func (a *app) missingOfficials(reg *plugin.Registry, recommendedOnly bool) []string {
+	installed := reg.Installed()
+	var out []string
+	for _, o := range plugin.Officials {
+		if (o.Recommended || !recommendedOnly) && !slices.Contains(installed, o.Name) {
+			out = append(out, o.Name)
+		}
+	}
+	return out
+}
+
+func (a *app) installPlugins(ctx context.Context, args []string, yes bool) error {
+	reg, err := a.plugins()
+	if err != nil {
+		return err
+	}
+	srcs := make([]plugin.Source, 0, len(args))
+	for _, arg := range args {
+		src, err := plugin.ResolveSource(arg)
+		if err != nil {
+			return err
+		}
+		srcs = append(srcs, src)
+		fmt.Fprintf(a.streams.Err, "Install plugin %s from %s (%s)\n", a.errSt.bold.Render(src.Name), src.Value, src.Kind)
+	}
+	fmt.Fprintln(a.streams.Err, a.errSt.warn.Render("Plugins are programs that run with your privileges. Only install code you trust."))
+	if !yes && !a.askYesNo("Continue?") {
+		return picker.ErrCancelled
+	}
+	var failed []string
+	for _, src := range srcs {
+		info, err := reg.Install(ctx, src, a.streams.Err, a.streams.Err)
+		if err != nil {
+			fmt.Fprintln(a.streams.Err, a.errSt.warn.Render("failed:"), src.Name+":", err)
+			failed = append(failed, src.Name)
+			continue
+		}
+		fmt.Fprintln(a.streams.Err, a.errSt.ok.Render("installed "+info.Name+" "+info.Version))
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("could not install %s", strings.Join(failed, ", "))
+	}
+	fmt.Fprintln(a.streams.Err, "next: `hop plugin info <name>` shows what to put in the config")
+	return nil
 }
 
 func nextFreeName(dir, base string) string {
@@ -191,9 +259,10 @@ func (a *app) pluginCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "plugin",
 		Short: "List, install and write plugins",
-		Long: "Every kind of target (kube, ssh, exec, url, and anything you install) is a plugin.\n" +
-			"Plugins you install are programs named hop-<name> in `hop plugin dir`; they are\n" +
-			"started by hop with a JSON protocol (see the hopplugin package in the hop repository).",
+		Long: "Targets come from plugins. exec and url are built in; kube, ssh and docker are\n" +
+			"first-party plugins you install with `hop plugin install`, and you can install or\n" +
+			"write more. Plugins are programs named hop-<name> in `hop plugin dir`; hop starts\n" +
+			"them with a JSON protocol (see the README).",
 	}
 
 	c.AddCommand(&cobra.Command{
@@ -224,6 +293,9 @@ func (a *app) pluginCommand() *cobra.Command {
 				if len(caps) > 0 {
 					fmt.Fprintf(a.streams.Out, "%-10s %s\n", "", a.outSt.dim.Render("can: "+strings.Join(caps, ", ")))
 				}
+			}
+			if missing := a.missingOfficials(reg, false); len(missing) > 0 {
+				fmt.Fprintln(a.streams.Err, a.errSt.dim.Render("not installed: "+strings.Join(missing, ", ")+" (hop plugin install <name>)"))
 			}
 			return nil
 		},
@@ -264,36 +336,18 @@ func (a *app) pluginCommand() *cobra.Command {
 
 	var yes bool
 	install := &cobra.Command{
-		Use:   "install <name | go-package | directory | file>",
-		Short: "Install a plugin",
-		Long: "Installs a plugin into the plugins directory and checks that it answers the protocol.\n\n" +
-			"  hop plugin install docker                                  first-party plugin from\n" +
-			"                                                             " + plugin.FirstPartyBase + "/hop-docker\n" +
+		Use:   "install <name | go-package | directory | file>...",
+		Short: "Install plugins",
+		Long: "Installs plugins into the plugins directory and checks that they answer the protocol.\n\n" +
+			"  hop plugin install kube ssh                                first-party plugins from\n" +
+			"                                                             " + plugin.FirstPartyBase + "/hop-<name>\n" +
 			"  hop plugin install github.com/someone/hop-foo[@version]    any Go package (needs Go)\n" +
 			"  hop plugin install ./hop-foo                               a directory (go build) or a program\n\n" +
+			"First-party plugins: " + officialNames() + ".\n" +
 			"Plugins are programs that run with your privileges: only install code you trust.",
-		Args: cobra.ExactArgs(1),
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			reg, err := a.plugins()
-			if err != nil {
-				return err
-			}
-			src, err := plugin.ResolveSource(args[0])
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(a.streams.Err, "Install plugin %s from %s (%s)\n", a.errSt.bold.Render(src.Name), src.Value, src.Kind)
-			fmt.Fprintln(a.streams.Err, a.errSt.warn.Render("Plugins are programs that run with your privileges. Only install code you trust."))
-			if !yes && !a.askYesNo("Continue?") {
-				return picker.ErrCancelled
-			}
-			info, err := reg.Install(cmd.Context(), src, a.streams.Err, a.streams.Err)
-			if err != nil {
-				return err
-			}
-			fmt.Fprintln(a.streams.Err, a.errSt.ok.Render("installed "+info.Name+" "+info.Version))
-			fmt.Fprintf(a.streams.Err, "next: `hop plugin info %s`, then add a `%s:` section to your config\n", info.Name, info.Name)
-			return nil
+			return a.installPlugins(cmd.Context(), args, yes)
 		},
 	}
 	install.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")

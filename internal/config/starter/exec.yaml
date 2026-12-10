@@ -1,0 +1,8 @@
+
+exec:
+  targets:
+    - name: example-psql-live
+      command: [psql, -h, 127.0.0.1, -p, "15432", example]
+      app: example-api
+      env: live
+      words: [database]

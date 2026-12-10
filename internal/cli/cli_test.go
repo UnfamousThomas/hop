@@ -17,7 +17,9 @@ func setup(t *testing.T) string {
 	}
 	t.Setenv("HOP_CONFIG_DIR", dir)
 	t.Setenv("HOP_STATE_DIR", t.TempDir())
-	t.Setenv("HOP_PLUGIN_DIR", t.TempDir())
+	plugins := t.TempDir()
+	installBuiltPlugins(t, plugins)
+	t.Setenv("HOP_PLUGIN_DIR", plugins)
 	t.Setenv("HOP_EVAL_FILE", "")
 	return dir
 }
@@ -130,12 +132,22 @@ func TestConfigInitAndCheck(t *testing.T) {
 	if code, _, errs := hop(t, "config", "check"); code == 0 || !strings.Contains(errs, "hop config init") {
 		t.Errorf("check without config: code %d, %s", code, errs)
 	}
-	if code, _, errs := hop(t, "config", "init"); code != 0 {
+	if code, _, errs := hop(t, "config", "init"); code != 0 || !strings.Contains(errs, "hop plugin install kube ssh") {
+		t.Fatalf("init without plugins should say how to get them: code %d, %s", code, errs)
+	}
+	if code, out, errs := hop(t, "config", "check"); code != 0 || strings.Contains(out, "kube") {
+		t.Fatalf("init without plugins must only write built-in sections: code %d, %s %s", code, out, errs)
+	}
+
+	plugins := t.TempDir()
+	installBuiltPlugins(t, plugins)
+	t.Setenv("HOP_PLUGIN_DIR", plugins)
+	if code, _, errs := hop(t, "config", "init", "--force"); code != 0 {
 		t.Fatalf("init: %s", errs)
 	}
 
 	code, out, errs := hop(t, "config", "check")
-	if code != 0 || !strings.HasPrefix(out, "ok:") || !strings.Contains(out, "kube 10") || !strings.Contains(out, "ssh 5") {
+	if code != 0 || !strings.HasPrefix(out, "ok:") || !strings.Contains(out, "kube 10") || !strings.Contains(out, "ssh 7") {
 		t.Errorf("check: code %d, %s %s", code, out, errs)
 	}
 	if code, _, _ := hop(t, "config", "init"); code == 0 {
@@ -171,7 +183,7 @@ func TestPluginListAndInfo(t *testing.T) {
 	if code, _, errs := hop(t, "plugin", "info", "nope"); code != 1 || !strings.Contains(errs, `no plugin named "nope"`) {
 		t.Errorf("info nope: code %d, %q", code, errs)
 	}
-	if code, _, errs := hop(t, "plugin", "remove", "ssh"); code != 1 || !strings.Contains(errs, "built-in") {
+	if code, _, errs := hop(t, "plugin", "remove", "exec"); code != 1 || !strings.Contains(errs, "built-in") {
 		t.Errorf("remove built-in: code %d, %q", code, errs)
 	}
 }

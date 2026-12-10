@@ -1,0 +1,7 @@
+
+url:
+  targets:
+    - name: "grafana-{env}"
+      url: "https://grafana-{env}.example.com"
+      matrix:
+        env: [dev, live]

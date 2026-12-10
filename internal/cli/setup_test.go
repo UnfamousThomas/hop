@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/UnfamousThomas/hop/internal/shell"
 )
 
 func TestSetupTellsThisShellToReloadWhenAlreadyInstalled(t *testing.T) {
@@ -35,10 +37,40 @@ func TestIntegrationHintDependsOnTheStartupFile(t *testing.T) {
 	if got := a.integrationHint(); !strings.Contains(got, "hop setup") {
 		t.Errorf("not installed: %q", got)
 	}
-	if err := os.WriteFile(filepath.Join(home, ".bashrc"), []byte("# >>> hop shell integration >>>\nx\n# <<< hop shell integration <<<\n"), 0o644); err != nil {
+	rc, err := shell.RCFile(shell.DetectLogin(os.Getenv), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(rc), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rc, []byte("# >>> hop shell integration >>>\nx\n# <<< hop shell integration <<<\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.integrationHint(); !strings.Contains(got, "source ") || !strings.Contains(got, "new terminal") {
 		t.Errorf("installed: %q", got)
+	}
+}
+
+func TestSetupOffersPluginsAndInstallsTheOnesYouName(t *testing.T) {
+	setup(t)
+	t.Setenv("HOP_PLUGIN_DIR", t.TempDir())
+	rc := filepath.Join(t.TempDir(), ".bashrc")
+
+	code, _, errs := hop(t, "setup", "--shell", "bash", "--file", rc)
+	if code != 0 || !strings.Contains(errs, "hop plugin install kube ssh") {
+		t.Fatalf("without a terminal setup only says how to get plugins: code %d, %q", code, errs)
+	}
+	if code, _, errs := hop(t, "setup", "--shell", "bash", "--file", rc, "--no-plugins"); code != 0 || strings.Contains(errs, "hop plugin install") {
+		t.Errorf("--no-plugins: code %d, %q", code, errs)
+	}
+
+	kube := filepath.Join("..", "..", "plugins", "hop-kube")
+	code, _, errs = hop(t, "setup", "--shell", "bash", "--file", rc, "--plugins", kube)
+	if code != 0 || !strings.Contains(errs, "installed kube") {
+		t.Fatalf("--plugins: code %d, %q", code, errs)
+	}
+	if code, out, _ := hop(t, "plugin", "list"); code != 0 || !strings.Contains(out, "kube") || !strings.Contains(out, "external") {
+		t.Errorf("plugin list after setup: %q", out)
 	}
 }

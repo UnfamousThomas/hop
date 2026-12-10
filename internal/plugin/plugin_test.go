@@ -118,14 +118,14 @@ func TestRemoveAndErrors(t *testing.T) {
 	if _, err := reg.Get("docker"); err == nil || !strings.Contains(err.Error(), "hop plugin install") {
 		t.Errorf("err = %v", err)
 	}
-	if err := reg.Remove("ssh"); err == nil || !strings.Contains(err.Error(), "built-in") {
+	if err := reg.Remove("exec"); err == nil || !strings.Contains(err.Error(), "built-in") {
 		t.Errorf("removing a built-in: %v", err)
 	}
 }
 
 func TestBuiltinsCannotBeReplaced(t *testing.T) {
 	reg := NewRegistry(t.TempDir(), builtin.All()...)
-	_, err := reg.Install(context.Background(), Source{Kind: "file", Value: "x", Name: "ssh"}, io.Discard, io.Discard)
+	_, err := reg.Install(context.Background(), Source{Kind: "file", Value: "x", Name: "exec"}, io.Discard, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "built-in") {
 		t.Errorf("err = %v", err)
 	}
@@ -143,7 +143,7 @@ func TestPluginNamesCannotEscapeTheDirectory(t *testing.T) {
 func TestUnknownPluginMessage(t *testing.T) {
 	reg := NewRegistry(t.TempDir(), builtin.All()...)
 	_, err := reg.Info("nope")
-	if err == nil || !strings.Contains(err.Error(), "built in: exec, kube, ssh, url") {
+	if err == nil || !strings.Contains(err.Error(), "built in: exec, url") {
 		t.Errorf("err = %v", err)
 	}
 }

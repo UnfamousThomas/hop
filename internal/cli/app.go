@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -46,6 +47,8 @@ type app struct {
 	outSt   styles
 
 	reg *plugin.Registry
+
+	stdin *bufio.Reader
 }
 
 func isTTY(v any) bool {

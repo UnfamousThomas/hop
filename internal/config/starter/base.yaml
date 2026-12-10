@@ -1,0 +1,21 @@
+# hop configuration. Full reference: README.md
+#
+# Top-level keys other than aliases, envs and safety are plugins. Each plugin
+# section has `defaults` (merged into every target) and `targets`.
+# On a target, `name`, `words`, `danger`, `matrix`, `rows`, `items` and
+# `exclude` are hop's; the plugin's own fields (see `hop plugin info <name>`)
+# configure it; every other key is a searchable tag.
+
+# Words you can type instead of the real value. The key is the canonical word.
+aliases:
+  live: [prod, production, l]
+  dev: [d]
+  test: [t]
+  example-api: [api]
+
+# Targets matching a selector are shown in red and ask for confirmation.
+# Without this block, env=live|prod|production counts as dangerous.
+safety:
+  danger:
+    - env: live
+  confirm: true

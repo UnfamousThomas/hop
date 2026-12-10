@@ -84,7 +84,9 @@ func (r *Registry) Builtins() []string {
 
 func (r *Registry) unknown(name string) error {
 	hint := "install one with `hop plugin install <name>`"
-	if inst := r.Installed(); len(inst) > 0 {
+	if IsOfficial(name) {
+		hint = "install it with `hop plugin install " + name + "`"
+	} else if inst := r.Installed(); len(inst) > 0 {
 		hint = "installed: " + strings.Join(inst, ", ") + "; or " + hint
 	}
 	return fmt.Errorf("no plugin named %q (built in: %s; %s)", name, strings.Join(r.Builtins(), ", "), hint)

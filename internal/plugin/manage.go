@@ -8,12 +8,30 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/UnfamousThomas/hop/hopplugin"
 )
 
 const FirstPartyBase = "github.com/UnfamousThomas/hop/plugins"
+
+type Official struct {
+	Name        string
+	Description string
+
+	Recommended bool
+}
+
+var Officials = []Official{
+	{"kube", "Switch the kubectl context in the current shell, per terminal", true},
+	{"ssh", "Open ssh sessions and port forwards", true},
+	{"docker", "Open a shell in, or follow the logs of, a docker container", false},
+}
+
+func IsOfficial(name string) bool {
+	return slices.ContainsFunc(Officials, func(o Official) bool { return o.Name == name })
+}
 
 type Source struct {
 	Kind string
