@@ -22,9 +22,9 @@ go install github.com/UnfamousThomas/hop/cmd/hop@latest   # or: make install
 hop setup              # shell integration, and which plugins to install
 ```
 
-Prebuilt archives for each release (hop and the first-party plugins) are on the releases page; with those, `hop plugin install ./plugins/hop-kube` installs a plugin from the program. `hop plugin install` otherwise builds from source and needs Go.
+Every release also has prebuilt archives (linux, macOS and windows; amd64 and arm64) with hop, the first-party plugins in `plugins/` and a checksum file. With those you need no Go for hop itself: `hop plugin install ./plugins/hop-kube` installs a plugin from the program. Installing a plugin by name (`hop plugin install kube`) builds it from source and needs Go.
 
-`hop setup` adds a marked block to `~/.bashrc`, `~/.zshrc` or your PowerShell profile that defines a `hop` function (it is what lets hop change your current shell) and tab completion of the words that still narrow the result. Then it asks which first-party plugins (`kube`, `ssh`, `docker`) to install; `--plugins kube,ssh` installs them without asking and `--no-plugins` skips the step. It is idempotent; `hop setup --dry-run` shows the block and `hop setup --uninstall` removes it. By hand:
+`hop setup` adds a marked block to `~/.bashrc`, `~/.zshrc` or your PowerShell profile that defines a `hop` function (it is what lets hop change your current shell) and tab completion of the words that still narrow the result. Then it asks about each first-party plugin (`kube`, `ssh`, `docker`): install the ones that are missing, update the ones that are installed. `--plugins kube,ssh` installs without asking and `--no-plugins` skips the step. It is idempotent; `hop setup --dry-run` shows the block and `hop setup --uninstall` removes it. By hand:
 
 ```sh
 eval "$(hop init bash)"                           # ~/.bashrc; zsh: hop init zsh, after compinit
@@ -36,8 +36,9 @@ hop init pwsh | Out-String | Invoke-Expression    # PowerShell profile
 ```sh
 hop config init          # example config for the installed plugins (--empty for a blank one)
 hop config edit
+hop config check         # validate and count the targets
 hop import kube          # propose targets for your kubeconfig contexts
-hop import ssh           # ... or for the hosts in ~/.ssh/config
+hop import ssh           # ... or for the hosts and tunnels in ~/.ssh/config
 hop doctor               # find mistakes
 ```
 
@@ -65,7 +66,8 @@ kube:
         app: [example-api, example-web]
         env: [dev, test, live]
       exclude:
-        - {site: west, env: test}
+        - site: west
+          env: test
 
 ssh:
   defaults:
@@ -93,11 +95,10 @@ ssh:
           - db1.example.com
           - db2.example.com
 
-    # a port forward that stays open until yo, `items` and `exclude` belong to hop. `name` defaults to the plugin's name field (the ssh `host`, the kube `context`).
-- The plugin's own **fields** (`hop plugin info <name>` lists them) configure it: `host`, `jump`, `context`, ...
-- **Every other key is a tag** (`env`, `app`, `role`, ...): searchable, used by `safety` selectors, shown in lists. A key that is neither a field nor a plain value is an error, so typos in nested settings do not go unnoticed.
-- One entry becomes several targets: `matrix` (every combination of lists), `rows` (a list of mappings, for values that do not follow a pattern) and `items` (a list of plain values, or a mapping of group names to lists). `items` gives `{item}` and its number `{n}`, and for a mapping the group name as `{group}`. They multiply with each other and `exclude` removes combinations.
-- Variables become tags, except `item`, `group` and
+    # a port forward that stays open until you stop it
+    - name: example-db-live-tunnel
+      host: jumphost.example.com
+      jump: none
       tunnel: true
       forwards:
         - 127.0.0.1:15432:db.example.com:5432
@@ -107,19 +108,21 @@ ssh:
 
 On a target:
 
-- `name`, `words`, `danger`, `matrix`, `rows` and `exclude` belong to hop. `name` defaults to the plugin's name field (the ssh `host`, the kube `context`).
+- `name`, `words`, `danger`, `matrix`, `rows`, `items` and `exclude` belong to hop. `name` defaults to the plugin's name field (the ssh `host`, the kube `context`).
 - The plugin's own **fields** (`hop plugin info <name>` lists them) configure it: `host`, `jump`, `context`, ...
 - **Every other key is a tag** (`env`, `app`, `role`, ...): searchable, used by `safety` selectors, shown in lists. A key that is neither a field nor a plain value is an error, so typos in nested settings do not go unnoticed.
-- Variables from `matrix` and `rows` become tags, except those starting with `_`, which are only for templating. Templates use `{var}` or `${var}`; quote values that start with `{`.
+- One entry becomes several targets: `matrix` (every combination of lists), `rows` (a list of mappings, for values that do not follow a pattern) and `items` (a list of plain values, or a mapping of group names to lists). `items` gives `{item}` and its number `{n}`, and for a mapping the group name as `{group}`. They multiply with each other and `exclude` removes combinations.
+- Variables become tags, except `item`, `group` and those starting with `_`, which are only for templating. Templates use `{var}` or `${var}`; quote values that start with `{`.
 - A target is searchable by its name, plugin, tags, `words` and the plugin's search fields (the ssh host, ...); compound values also match by their parts (`cabernet1` matches `cabernet` and `1`). Matching is exact, then prefix (2+ letters), then substring (3+ letters); words in the target's name count slightly more than words in its tags; a single letter only matches exactly or via an alias.
 
 ## Plugins
+
 `exec` and `url` are built in; `kube`, `ssh` and `docker` are first-party plugins that live in this repository and are installed with `hop setup` or `hop plugin install`:
 
 | Plugin | What it does | Actions |
 | --- | --- | --- |
 | `kube` | select a kubectl context in this shell | `use` (default), `kubectl` (run kubectl against it without switching) |
-| `ssh` | ssh session or port forward; hop builds the arguments, so jump hosts, keys and options come from the config | `connect` (default), `run` (remote command after `--`) |
+| `ssh` | ssh session, port forward or tunnel; hop builds the arguments, so jump hosts, keys and options come from the config | `connect` (default), `run` (remote command after `--`) |
 | `docker` | shell in a container, or follow its logs | `exec` (default), `logs` |
 | `exec` (built in) | run any local command | `run` |
 | `url` (built in) | open a web page | `open` |
@@ -131,20 +134,19 @@ hop plugin list                  # built-in and installed plugins
 hop plugin available             # first-party plugins you can install, and which are installed already
 hop plugin info ssh              # fields, actions, commands, import arguments
 hop plugin install kube ssh      # first-party plugins from github.com/UnfamousThomas/hop/plugins/hop-<name>
-hop plugin install docker        # first-party plugin from github.com/UnfamousThomas/hop/plugins/hop-docker
 hop plugin install github.com/someone/hop-foo@v1.2.0   # any Go package named hop-<name> (needs Go)
 hop plugin install ./hop-foo     # a directory (built with go build) or a program
 hop plugin remove docker
 hop plugin new mytool            # a working Go skeleton in ./hop-mytool
 ```
 
-An installed plugin gets its own section in the config (`docker:` above) and shows up in the picker, in `hop list`, in `hop doctor` and in tab completion like any built-in. Plugins can offer:
+An installed plugin gets its own section in the config (`docker:`, `kube:`, ...) and shows up in the picker, in `hop list`, in `hop doctor` and in tab completion like any built-in. Plugins can offer:
 
 - **a target type**: their own fields and actions (`hop <words> -a <action> [-- args]`);
 - **import** (`hop import <plugin> [--arg name=value]`): discover targets, previewed before anything is written to `conf.d/<plugin>-import.yaml`;
 - **doctor checks** (`hop doctor`);
 - **commands** (`hop <command>` or `hop plugin run <plugin> <command>`);
-- a **detail** text shown next to the name, and search fields.
+- a **detail** text shown next to the name, search fields, and a **colour** for the type column of the picker.
 
 ### Writing a plugin
 
@@ -165,6 +167,7 @@ func (plug) Info() hopplugin.Info {
 	return hopplugin.Info{
 		Name:        "hello",
 		Description: "Say something.",
+		Color:       "#ff8800",
 		Fields:      []hopplugin.Field{{Name: "message", Required: true}},
 		NameField:   "message",
 		Actions:     []hopplugin.ActionInfo{{Name: "say", Default: true}},
@@ -183,7 +186,7 @@ func (plug) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, 
 func main() { hopplugin.Serve(plug{}) }
 ```
 
-A plugin only **describes** what to do (`Plan`): run a command (`exec`), change environment variables of your shell (`env`), or open a URL (`open`). hop does the rest: it matches words, decides what is dangerous, asks for confirmation, records history and renders the shell changes. The `plugins/hop-docker` directory is a complete example with import, doctor checks and a command; `hop plugin new <name>` creates a skeleton.
+A plugin only **describes** what to do (`Plan`): run a command (`exec`), change environment variables of your shell (`env`), or open a URL (`open`). hop does the rest: it matches words, decides what is dangerous, asks for confirmation, records history and renders the shell changes. The `plugins/` directory has complete examples: `hop-docker` is the smallest and also shows a command, import and doctor checks; `hop-ssh` adds richer config and import; `hop-kube` returns an environment plan. `hop plugin new <name>` creates a skeleton.
 
 #### Protocol
 
@@ -191,7 +194,7 @@ One process per request; a failing request exits non-zero and explains itself on
 
 | Call | Request on stdin | Response on stdout |
 | --- | --- | --- |
-| `hop-foo info` | none | `Info`: name, fields (and which are required), `name_field`, `color` (ANSI 0-255 or #rrggbb, for the picker), `detail` template, `search_fields`, `env` it wants, actions, commands, `import` and `check` support, `protocol: 1` |
+| `hop-foo info` | none | `Info`: name, fields (and which are required), `name_field`, `color` (ANSI 0-255 or `#rrggbb`, for the picker), `detail` template, `search_fields`, `env` it wants, actions, commands, `import` and `check` support, `protocol: 1` |
 | `hop-foo validate` | `{targets: [...]}` | `{errors: [{target, message}]}` |
 | `hop-foo plan` | `{target, action, args, danger, shell, state_dir, env}` | `Plan`: `kind` (`exec`, `env` or `open`), `argv`/`env`/`dir`, `set_env`/`unset_env`, `url`, `files`, `summary` |
 | `hop-foo import` | `{args, existing, envs, aliases, env}` | `{targets: [config entries], notes}` |
@@ -217,25 +220,26 @@ Plugins run with your privileges, so install only code you trust (`hop plugin in
 | `hop go [words...]` | same; use when a word clashes with a command name |
 | `hop -` / `hop recent` | previous target / usage history |
 | `hop list [words...]` | table of matches, or `--json` |
-| `hop import <plugin>` | discover targets (preview, then confirm) |
+| `hop import <plugin>` | discover targets (preview, then confirm; `--arg name=value`, `--dry-run`, `--yes`) |
 | `hop doctor` | validation and checks of every plugin in use |
-| `hop plugin ...` | list, info, install, remove, new, run, dir |
+| `hop plugin list\|available\|info\|install\|remove\|new\|run\|dir` | manage plugins |
 | `hop prompt [--color]` | active target for your prompt, e.g. `PS1='$(hop prompt --color) \$ '` |
 | `hop config path\|init\|edit\|check` | manage the configuration |
-| `hop setup` / `hop init <shell>` | shell integration |
+| `hop setup` / `hop init <shell>` | shell integration and plugin choice / print the integration script |
 
 Exit codes: 0 ok, 1 error, 2 ambiguous without a terminal, 130 cancelled; commands run through ssh/exec keep their own.
 
 ## Development
 
 ```sh
+make check      # vet, race tests, gofmt
 make e2e        # builds hop and the plugins and uses them for real
 make lint       # golangci-lint
+make tidy       # go.mod and go.sum must be tidy
 make vuln       # govulncheck
 make build      # bin/hop
 ```
 
-CI runs build, vet, race tests (unit, plugin and end-to-end) on Linux, macOS and Windows, a `go mod tidy` check, cross-compilation of hop and every plugin, golangci-lint and govulncheck. Pushing a `v*` tag builds archives for linux, macOS and windows (amd64, arm64) with checksums and creates a GitHub release.
+CI runs build, vet and race tests (unit, plugin and end-to-end) on Linux, macOS and Windows, a `go mod tidy` check, cross-compilation of hop and every plugin, golangci-lint and govulncheck. Dependabot keeps Go modules and the actions up to date. Pushing a `v*` tag builds the archives for linux, macOS and windows (amd64, arm64) with checksums and creates a GitHub release.
 
-Layout: `hopplugin` (public SDK and wire protocol), `plugins/` (first-party plugins: `hop-kube`, `hop-ssh`, `hop-docker`), `e2e` (tests that run the built binary), and under `internal/`: `config` (sections, templates, starter files), `match` (words to targets), `plugin` (registry, external plugins, install), `builtin` (
-Layout: `hopplugin` (public SDK and wire protocol), `plugins/` (first-party plugins), and under `internal/`: `config` (sections, templates), `match` (words to targets), `plugin` (registry, external plugins, install), `builtin` (kube, ssh, exec, url), `action` (checks a plan and runs it), `doctor`, `importer`, `kubecfg`, `history`, `picker` (bubbletea), `shell`, `cli` (cobra).
+Layout: `hopplugin` (public SDK and wire protocol), `plugins/` (first-party plugins: `hop-kube`, `hop-ssh`, `hop-docker`), `e2e` (tests that run the built binary), and under `internal/`: `config` (sections, templates, starter files), `match` (words to targets), `plugin` (registry, external plugins, install), `builtin` (exec, url), `action` (checks a plan and runs it), `doctor`, `importer`, `kubecfg`, `history`, `picker` (bubbletea), `shell`, `cli` (cobra).
