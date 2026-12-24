@@ -45,6 +45,11 @@ func TestPlan(t *testing.T) {
 			nil, []string{"ssh", "-L", "1:a:2", "-o", "ExitOnForwardFailure=yes", "h"}},
 		{"remote command", map[string]any{"host": "h", "command": "sudo -i"}, "", nil, []string{"ssh", "h", "-t", "sudo -i"}},
 		{"run action", map[string]any{"host": "h", "user": "u"}, "run", []string{"uptime", "-p"}, []string{"ssh", "u@h", "uptime", "-p"}},
+		{"copy action", map[string]any{"host": "h", "user": "u"}, "copy", []string{"mc", ":/usr/local/bin/mc"}, []string{"scp", "mc", "u@h:/usr/local/bin/mc"}},
+		{"copy action both directions", map[string]any{"host": "h"}, "copy", []string{":/etc/hosts", "."}, []string{"scp", "h:/etc/hosts", "."}},
+		{"copy action with jump, identity and port", map[string]any{
+			"host": "h", "port": 2222, "jump": "jumphost", "identity_file": "/k",
+		}, "copy", []string{":/a", "/b"}, []string{"scp", "-J", "jumphost", "-i", "/k", "-P", "2222", "h:/a", "/b"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,6 +64,9 @@ func TestPlan(t *testing.T) {
 	}
 	if _, err := (sshPlugin{}).Plan(context.Background(), hopplugin.PlanRequest{Target: target("x", map[string]any{"host": "h"}), Action: "run"}); err == nil {
 		t.Error("run without a command must fail")
+	}
+	if _, err := (sshPlugin{}).Plan(context.Background(), hopplugin.PlanRequest{Target: target("x", map[string]any{"host": "h"}), Action: "copy"}); err == nil {
+		t.Error("copy without paths must fail")
 	}
 }
 

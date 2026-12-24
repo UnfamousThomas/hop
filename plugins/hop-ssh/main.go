@@ -54,6 +54,7 @@ func (sshPlugin) Info() hopplugin.Info {
 		Actions: []hopplugin.ActionInfo{
 			{Name: "connect", Description: "open a session (or the tunnel)", Default: true},
 			{Name: "run", Description: "run the arguments after -- as a remote command"},
+			{Name: "copy", Description: "scp the arguments after --; a leading ':' on a path stands for the host, e.g. -- mc :/usr/local/bin/mc"},
 		},
 		Import: &hopplugin.ImportInfo{
 			Description: "Create targets from the Host entries of an ssh config, including port forwards (LocalForward, RemoteForward, DynamicForward) and the usual keep-alive options.",
@@ -137,6 +138,9 @@ func hasOption(opts map[string]string, name string) bool {
 
 func (sshPlugin) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
 	f := hopplugin.Fields(req.Target.Fields)
+	if req.Action == "copy" {
+		return planCopy(f, req)
+	}
 	argv := []string{"ssh"}
 	switch jump := f.String("jump"); jump {
 	case "":
@@ -207,6 +211,46 @@ func (sshPlugin) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.P
 		argv = append(argv, "-t", f.String("command"))
 	}
 	return hopplugin.Plan{Kind: hopplugin.KindExec, Argv: argv, Summary: summary}, nil
+}
+
+// planCopy builds an scp invocation. scp takes the same jump/identity/port/
+// options fields as ssh but spells port as -P (scp's -p means "preserve
+// file attributes", already taken), and has no forwards or a remote shell
+// to build around, so it doesn't share ssh's argv assembly.
+func planCopy(f hopplugin.Fields, req hopplugin.PlanRequest) (hopplugin.Plan, error) {
+	if len(req.Args) == 0 {
+		return hopplugin.Plan{}, fmt.Errorf("the copy action needs source/destination paths after --, with ':' standing for the host, e.g. hop %s --action copy -- mc :/usr/local/bin/mc", req.Target.Name)
+	}
+	argv := []string{"scp"}
+	switch jump := f.String("jump"); jump {
+	case "":
+	case "none":
+		argv = append(argv, "-o", "ProxyJump=none")
+	default:
+		argv = append(argv, "-J", jump)
+	}
+	if id := f.String("identity_file"); id != "" {
+		argv = append(argv, "-i", expandHome(id))
+	}
+	if p := f.String("port"); p != "" {
+		argv = append(argv, "-P", p)
+	}
+	opts := f.Map("options")
+	for _, k := range slices.Sorted(maps.Keys(opts)) {
+		argv = append(argv, "-o", k+"="+opts[k])
+	}
+	dest := f.String("host")
+	if user := f.String("user"); user != "" {
+		dest = user + "@" + dest
+	}
+	args := slices.Clone(req.Args)
+	for i, a := range args {
+		if strings.HasPrefix(a, ":") {
+			args[i] = dest + a
+		}
+	}
+	argv = append(argv, args...)
+	return hopplugin.Plan{Kind: hopplugin.KindExec, Argv: argv, Summary: "scp " + strings.Join(args, " ")}, nil
 }
 
 //nolint:unparam // implements hopplugin.Checker

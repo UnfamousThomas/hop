@@ -122,12 +122,14 @@ On a target:
 | Plugin | What it does | Actions |
 | --- | --- | --- |
 | `kube` | select a kubectl context in this shell | `use` (default), `kubectl` (run kubectl against it without switching) |
-| `ssh` | ssh session, port forward or tunnel; hop builds the arguments, so jump hosts, keys and options come from the config | `connect` (default), `run` (remote command after `--`) |
+| `ssh` | ssh session, port forward or tunnel; hop builds the arguments, so jump hosts, keys and options come from the config | `connect` (default), `run` (remote command after `--`), `copy` (scp after `--`) |
 | `docker` | shell in a container, or follow its logs | `exec` (default), `logs` |
 | `exec` (built in) | run any local command | `run` |
 | `url` (built in) | open a web page | `open` |
 
 **ssh tunnels.** A target with `tunnel: true` only forwards ports (`-N`) and stays open until you press Ctrl-C. Forwards are plain lists: `forwards` (local, `-L`), `remote_forwards` (`-R`) and `dynamic_forwards` (SOCKS, `-D`), each as `[bind:]port:host:port` (a space instead of the colon, as in ssh config, works too). hop adds `ExitOnForwardFailure=yes` whenever there are forwards and `ServerAliveInterval=30` for tunnels, unless you set them under `options`. `hop import ssh` reads `LocalForward`, `RemoteForward`, `DynamicForward`, `SessionType none` and the usual keep-alive options from your ssh config, so existing tunnel hosts become tunnel targets.
+
+**scp.** `hop <words> -a copy -- src dst` runs scp with the same jump host, identity file and port as a `connect`; a path starting with `:` gets the host (and user, if set) spliced in front, so `hop api live -a copy -- mc :/usr/local/bin/mc` reads the same both directions (`hop api live -a copy -- :/etc/hosts .` copies back).
 
 ```sh
 hop plugin list                  # built-in and installed plugins
