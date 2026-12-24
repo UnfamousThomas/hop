@@ -50,6 +50,10 @@ func TestPlan(t *testing.T) {
 		{"copy action with jump, identity and port", map[string]any{
 			"host": "h", "port": 2222, "jump": "jumphost", "identity_file": "/k",
 		}, "copy", []string{":/a", "/b"}, []string{"scp", "-J", "jumphost", "-i", "/k", "-P", "2222", "h:/a", "/b"}},
+		{"tunnel action, bare port", map[string]any{"host": "h"}, "tunnel", []string{"5432"},
+			[]string{"ssh", "-L", "5432:localhost:5432", "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "h"}},
+		{"tunnel action, full forward and a config one", map[string]any{"host": "h", "forwards": []any{"1:a:2"}}, "tunnel", []string{"127.0.0.1:15350:db:1535"},
+			[]string{"ssh", "-L", "1:a:2", "-L", "127.0.0.1:15350:db:1535", "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "h"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -67,6 +71,12 @@ func TestPlan(t *testing.T) {
 	}
 	if _, err := (sshPlugin{}).Plan(context.Background(), hopplugin.PlanRequest{Target: target("x", map[string]any{"host": "h"}), Action: "copy"}); err == nil {
 		t.Error("copy without paths must fail")
+	}
+	if _, err := (sshPlugin{}).Plan(context.Background(), hopplugin.PlanRequest{Target: target("x", map[string]any{"host": "h"}), Action: "tunnel"}); err == nil {
+		t.Error("tunnel without a port or forward must fail")
+	}
+	if _, err := (sshPlugin{}).Plan(context.Background(), hopplugin.PlanRequest{Target: target("x", map[string]any{"host": "h"}), Action: "tunnel", Args: []string{"not-a-port"}}); err == nil {
+		t.Error("tunnel with a bad forward must fail")
 	}
 }
 

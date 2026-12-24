@@ -55,6 +55,7 @@ func (sshPlugin) Info() hopplugin.Info {
 			{Name: "connect", Description: "open a session (or the tunnel)", Default: true},
 			{Name: "run", Description: "run the arguments after -- as a remote command"},
 			{Name: "copy", Description: "scp the arguments after --; a leading ':' on a path stands for the host, e.g. -- mc :/usr/local/bin/mc"},
+			{Name: "tunnel", Description: "forward the arguments after -- (a bare port means that port on localhost at both ends, or give [bind:]port:host:port); stays open until Ctrl-C"},
 		},
 		Import: &hopplugin.ImportInfo{
 			Description: "Create targets from the Host entries of an ssh config, including port forwards (LocalForward, RemoteForward, DynamicForward) and the usual keep-alive options.",
@@ -127,6 +128,21 @@ func describeForward(spec string) string {
 	return spec
 }
 
+// adHocForward turns a `tunnel` action argument into a `forwards` entry. A
+// bare port is shorthand for "this port on localhost at both ends" (the
+// common case of reaching a service that's only bound to the remote
+// machine's own loopback); anything else must already be a full
+// [bind:]port:host:port forward.
+func adHocForward(spec string) (string, error) {
+	if validPort(spec) {
+		return spec + ":localhost:" + spec, nil
+	}
+	if err := checkForward(spec, 3, 4); err != nil {
+		return "", err
+	}
+	return normalizeForward(spec), nil
+}
+
 func hasOption(opts map[string]string, name string) bool {
 	for k := range opts {
 		if strings.EqualFold(k, name) {
@@ -160,6 +176,18 @@ func (sshPlugin) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.P
 		argv = append(argv, "-o", k+"="+opts[k])
 	}
 	forwards := f.Strings("forwards")
+	if req.Action == "tunnel" {
+		if len(req.Args) == 0 {
+			return hopplugin.Plan{}, fmt.Errorf("the tunnel action needs a port or forward after --, e.g. hop %s --action tunnel -- 5432", req.Target.Name)
+		}
+		for _, a := range req.Args {
+			fw, err := adHocForward(a)
+			if err != nil {
+				return hopplugin.Plan{}, fmt.Errorf("%q is not a port or a [bind:]port:host:port forward", a)
+			}
+			forwards = append(forwards, fw)
+		}
+	}
 	for _, fw := range forwards {
 		argv = append(argv, "-L", normalizeForward(fw))
 	}
@@ -172,7 +200,7 @@ func (sshPlugin) Plan(_ context.Context, req hopplugin.PlanRequest) (hopplugin.P
 		argv = append(argv, "-D", normalizeForward(fw))
 	}
 	forwarding := len(forwards)+len(remote)+len(dynamic) > 0
-	tunnel := f.Bool("tunnel") && req.Action != "run"
+	tunnel := (f.Bool("tunnel") || req.Action == "tunnel") && req.Action != "run"
 	if tunnel {
 		argv = append(argv, "-N")
 	}
